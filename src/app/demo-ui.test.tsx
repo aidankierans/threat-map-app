@@ -27,3 +27,16 @@ it('opens the incident case locally without requesting hosting services',async()
  await vi.waitFor(()=>expect(root.textContent).toContain('Export file'));
  expect(requests.every(url=>url.includes('data/')||url.includes('__editor/token'))).toBe(true);
 });
+it('shows the incident conditions as one group, without a second group of the same name around it',async()=>{
+ resetHosting();window.location.hash='';localStorage.clear();
+ localStorage.setItem(WALKTHROUGH_STORAGE_KEY,JSON.stringify({dismissed:true,completed:false}));
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response(null,{status:404})));
+ root=document.createElement('div');document.body.append(root);
+ await act(async()=>render(<App/>,root));
+ const expand=()=>root.querySelector<HTMLButtonElement>('button[aria-label="Expand Incident conditions"]');
+ await vi.waitFor(()=>expect(expand()).toBeTruthy());
+ await act(async()=>expand()!.click());
+ await vi.waitFor(()=>expect(root.querySelectorAll('button[aria-label="Collapse Incident conditions"]').length).toBe(1));
+ expect(expand()===null).toBe(true);
+ expect(root.querySelector('#graph-canvas [data-id="CD-inst-seized"]')!==null).toBe(true);
+});

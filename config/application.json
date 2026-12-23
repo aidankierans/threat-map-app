@@ -10,14 +10,6 @@
       "members": [
         "AF-packages"
       ]
-    },
-    {
-      "id": "display:condition-incident",
-      "label": "Incident conditions",
-      "layer": "condition",
-      "members": [
-        "CG-incident"
-      ]
     }
   ],
   "bandOrder": [
