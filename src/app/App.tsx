@@ -445,7 +445,10 @@ export function App() {
                 return r;
             let selection: string[];
             if (additive) {
-                const held = new Set(r.selection.filter((one) => !one.startsWith("group:")));
+                // Adding to an open group keeps its members, as Shift-clicking the group would have selected them.
+                const held = new Set(r.selection.flatMap((one) => one.startsWith("group:")
+                    ? (bandDetailOf(graph, one)?.members ?? []).filter((member) => graph.byId.has(member))
+                    : [one]));
                 const allIn = ids.every((one) => held.has(one));
                 for (const one of ids) {
                     if (allIn)

@@ -99,26 +99,38 @@ it('undoes each step when going back, including leaving the map for the case stu
     await click(target('case-back'));
     await reach('Copy a link to this case');
     await click(cardButton('Next'));
-    await reach('Explore the wider map');
+    await reach('Move around the map');
     await vi.waitFor(() => expect(root.querySelector('.case-workspace')).toBeNull());
     // Back from the map returns to the case study, not just to its tutorial text.
     await click(cardButton('Back'));
     await reach('Copy a link to this case');
     await vi.waitFor(() => expect(root.querySelector('.case-workspace')).toBeTruthy());
     await click(cardButton('Next'));
-    await reach('Explore the wider map');
+    await reach('Move around the map');
     await click(cardButton('Next'));
     await reach('Make the map fit your screen');
     await click(cardButton('Next'));
+    await reach('Read the columns from left to right');
+    // The column pager moves the highlight from one column header to the next.
+    const pager = () => card().querySelector('.walkthrough-pager')?.textContent ?? '';
+    await vi.waitFor(() => expect(pager()).toContain('column 1 of'));
+    const highlighted = () => root.querySelector('.walkthrough-target')?.getAttribute('data-layer');
+    const firstColumn = highlighted();
+    await click(cardButton('Next column ›'));
+    await vi.waitFor(() => expect(pager()).toContain('column 2 of'));
+    await vi.waitFor(() => expect(highlighted()).not.toBe(firstColumn));
+    await click(cardButton('Next'));
     await reach('Expand a group');
-    await vi.waitFor(() => expect(target('map-expand-group')).toBeTruthy());
+    const expandable = () => root.querySelectorAll('[data-walkthrough="map-expand-group"]').length;
+    await vi.waitFor(() => expect(expandable()).toBeGreaterThan(0));
+    const collapsed = expandable();
     await click(target('map-expand-group'));
     await reach('Read a node and its connections');
-    await vi.waitFor(() => expect(root.querySelector('[data-walkthrough="map-expand-group"]')).toBeNull());
+    await vi.waitFor(() => expect(expandable()).toBe(collapsed - 1));
     // Back collapses the group again, so its expand control returns.
     await click(cardButton('Back'));
     await reach('Expand a group');
-    await vi.waitFor(() => expect(target('map-expand-group')).toBeTruthy());
+    await vi.waitFor(() => expect(expandable()).toBe(collapsed));
     await click(target('map-expand-group'));
     await reach('Read a node and its connections');
     await click(cardButton('Next'));
@@ -130,7 +142,26 @@ it('undoes each step when going back, including leaving the map for the case stu
     await vi.waitFor(() => expect(target('map-filters').getAttribute('aria-expanded')).toBe('false'));
     await click(target('map-filters'));
     await reach('Find a topic');
-    for (const heading of ['Trace a possible path', 'Copy a link to your view', 'Edit your own copy of the map'])
+    // A group's name finds the group, even while it is collapsed.
+    await act(async () => { const search = target('map-search') as HTMLInputElement; search.value = 'actions'; search.dispatchEvent(new Event('input', { bubbles: true })); });
+    await vi.waitFor(() => expect(root.querySelector('#graph-canvas .node.fold.hit')).toBeTruthy());
+    // The rest of the page stays usable, and Restart step puts back what this step expects.
+    await click(target('map-filters'));
+    await vi.waitFor(() => expect(target('map-filters').getAttribute('aria-expanded')).toBe('false'));
+    await click(cardButton('Restart step'));
+    await reach('Find a topic');
+    await vi.waitFor(() => expect(target('map-filters').getAttribute('aria-expanded')).toBe('true'));
+    await click(cardButton('Next'));
+    await reach('Choose where a path starts');
+    const inLayer = (layer: string) => root.querySelector(`#graph-canvas [data-walkthrough-layer="${layer}"]`)!;
+    await enter(inLayer('affordance'));
+    await reach('Add an outcome');
+    await act(async () => { inLayer('event').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })); });
+    await reach('Trace the path');
+    expect(cardButton('Next').disabled).toBe(true);
+    await click(target('map-story'));
+    await vi.waitFor(() => expect(cardButton('Next').disabled).toBe(false));
+    for (const heading of ['Copy a link to your view', 'Edit your own copy of the map'])
         await click(cardButton('Next')).then(() => reach(heading));
     await click(target('map-edit'));
     await reach('Add nodes and groups');
@@ -141,8 +172,8 @@ it('undoes each step when going back, including leaving the map for the case stu
     await reach('Add nodes and groups');
     await click(cardButton('Next'));
     await reach('Keep or share your edits');
-    await vi.waitFor(() => expect(target('local-map-bar')).toBeTruthy());
+    await vi.waitFor(() => expect(root.querySelector('.walkthrough-target')).toBe(target('map-export')));
     await click(cardButton('Finish'));
     await vi.waitFor(() => expect(root.querySelector('.walkthrough-card')).toBeNull());
     expect(target('map-edit').textContent).toBe('Edit map');
-});
+}, 30000);

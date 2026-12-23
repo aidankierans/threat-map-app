@@ -55,7 +55,7 @@ export function LocalMapBar({ store, state, editing, onStop }: Props) {
     {state.outdated && <p>Your copy was made from an earlier version of this map.</p>}
     {state.recovered && <p role="alert">{state.recovered}</p>}
     <div class="local-map-actions">
-      <button class="btn" disabled={busy} onClick={exportFile}>Export map file</button>
+      <button class="btn" data-walkthrough="map-export" disabled={busy} onClick={exportFile}>Export map file</button>
       <button class="btn" disabled={busy} onClick={() => file.current?.click()}>Import map file</button>
       <input ref={file} type="file" accept="application/json,.json" hidden onChange={e => { importFile(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }}/>
       {state.changed && <button class="btn" disabled={busy} onClick={reset}>Reset to original map</button>}

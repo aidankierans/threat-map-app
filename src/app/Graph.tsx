@@ -576,7 +576,7 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
           <GroupBands graph={graph} bands={layout.bands} familyBands={layout.familyBands ?? []} visible={visible} selection={selection} onSelect={onSelect} onToggleFold={onToggleFold ? (key, collapsed) => { endHover(); anchorRef.current = key; onToggleFold(key, collapsed); } : undefined}/>
 
           
-          {columnHeaders.map(({ name, label }, col) => (<ColumnHeader key={name} label={label} col={col} count={columnHeaders.length} x={layout.columnX[col]!} onMove={onArrange ? (to) => arrange(col, to) : undefined}/>))}
+          {columnHeaders.map(({ name, label }, col) => (<ColumnHeader key={name} name={name} label={label} col={col} count={columnHeaders.length} x={layout.columnX[col]!} onMove={onArrange ? (to) => arrange(col, to) : undefined}/>))}
 
           {graph.index.edges.flatMap((edge) => {
             const id = edgeId(edge.from, edge.to);
@@ -640,7 +640,7 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
             const { lines } = pos;
             const presentation = nodePresentation?.get(node.id);
             if (node.fold) {
-                return (<g key={node.id} data-id={node.id} role="button" tabIndex={0} aria-label={`${node.label}. ${node.fold.summary}. Open group details`} onKeyDown={e => {
+                return (<g key={node.id} data-id={node.id} data-walkthrough-layer={node.layer} role="button" tabIndex={0} aria-label={`${node.label}. ${node.fold.summary}. Open group details`} onKeyDown={e => {
                         if (e.key !== "Enter" && e.key !== " ")
                             return;
                         e.preventDefault();
@@ -650,9 +650,7 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
                     }} class={`node fold ${tier === "cold" || graded ? tier : ""} ${selected ? "sel" : ""} ${story?.nodes.has(node.id) ? "instory" : ""} ${held.has(node.id) ? "held" : ""} ${hits.has(node.id) ? "hit" : ""}`} transform={`translate(${pos.x},${pos.y})`}>
                   {hits.has(node.id) && (<rect class="hitring" x={-HIT_HALO} y={-HIT_HALO} width={NODE_W + HIT_HALO * 2} height={pos.h + HIT_HALO * 2} rx={7 + HIT_HALO}/>)}
                   <rect class="foldback" style={{ "--fold-hue": `var(${hue})` }} x={4} y={4} width={NODE_W} height={pos.h} rx={10}/>
-                  <rect class="box foldbox" width={NODE_W} height={pos.h} rx={10}>
-                    <title>{`${node.label} — click for details; double-click to open the band`}</title>
-                  </rect>
+                  <rect class="box foldbox" width={NODE_W} height={pos.h} rx={10}/>
                   {lines.map((line, i) => (<text key={i} class="bandhdr" x={NODE_PAD_X} y={HEADER_Y + i * LABEL_LINE_H}>
                       {line}
                     </text>))}
@@ -660,11 +658,11 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
                     {node.fold.summary}
                   </text>
                   {onToggleFold && <foreignObject x={NODE_W - 32} y={pos.h - 27} width={28} height={24}>
-                    <button type="button" data-walkthrough={node.layer === "affordance" ? "map-expand-group" : undefined} aria-label={`Expand ${node.label}`} title={`Expand ${node.label}`} style={{ width: "100%", height: "100%", padding: 0, fontSize: "16px", lineHeight: 1 }} onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onPointerMove={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); endHover(); anchorRef.current = node.fold!.key; onToggleFold(node.fold!.key, false); }}>+</button>
+                    <button type="button" data-walkthrough="map-expand-group" data-walkthrough-size={node.fold.members.length} aria-label={`Expand ${node.label}`} title={`Expand ${node.label}`} style={{ width: "100%", height: "100%", padding: 0, fontSize: "16px", lineHeight: 1 }} onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onPointerMove={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); endHover(); anchorRef.current = node.fold!.key; onToggleFold(node.fold!.key, false); }}>+</button>
                   </foreignObject>}
                 </g>);
             }
-            return (<g key={node.id} data-id={node.id} data-walkthrough={tour ? tour.current.has(node.id) ? "case-node" : undefined : "map-node"} role="button" tabIndex={0} aria-label={[presentation?.label ?? node.label, presentation?.subtitle, presentation?.label ? node.label : undefined].filter(Boolean).join(". ")} onKeyDown={e => {
+            return (<g key={node.id} data-id={node.id} data-walkthrough={tour ? tour.current.has(node.id) ? "case-node" : undefined : "map-node"} data-walkthrough-layer={node.layer} role="button" tabIndex={0} aria-label={[presentation?.label ?? node.label, presentation?.subtitle, presentation?.label ? node.label : undefined].filter(Boolean).join(". ")} onKeyDown={e => {
                     if (e.key !== "Enter" && e.key !== " ")
                         return;
                     e.preventDefault();
@@ -674,7 +672,6 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
                 
                 {hits.has(node.id) && (<rect class="hitring" x={-HIT_HALO} y={-HIT_HALO} width={NODE_W + HIT_HALO * 2} height={pos.h + HIT_HALO * 2} rx={7 + HIT_HALO}/>)}
                 <rect class="box" width={NODE_W} height={pos.h} fill={`color-mix(in srgb, var(${hue}) 14%, var(--surface-1))`}/>
-                <title>{node.label}</title>
 
                 
 
@@ -697,7 +694,7 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
                 return null;
             const slot = actors.slice(0, i).filter(a => a.node === node).length;
             return <g key={actor.id} class={`case-actor ${actor.kind}`} data-actor={actor.id} role="img" aria-label={actor.label} style={{ transform: `translate(${pos.x + NODE_W - 16 - slot * 34}px, ${pos.y - 10}px) scale(1.6)` }} onPointerMove={e => { e.stopPropagation(); onHover({ kind: "node", node: { ...n, label: actor.label, lead: `Placed at ${n.label}. Positions carry forward until the next placement.` }, x: e.clientX, y: e.clientY }); }} onPointerLeave={() => onHover(null)}>
-              <title>{actor.label}</title><circle r={10}/>
+              <circle r={10}/>
               {actor.kind === "ai" ? <><rect x={-5} y={-4} width={10} height={8} rx={1}/><path d="M-3 -1h1 M2 -1h1 M0 -4v-3"/></> : actor.kind === "human" ? <><circle cy={-3} r={2.5}/><path d="M-5 5q0 -7 5 -7t5 7"/></> : <><circle cx={-3} cy={-2} r={2}/><circle cx={3} cy={-2} r={2}/><path d="M-7 5q1 -5 4 -5t4 5 M0 5q1 -5 4 -5t4 5"/></>}
             </g>;
         })}
@@ -725,7 +722,8 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
       </div>
     </div>);
 }
-function ColumnHeader({ label, col, count, x, onMove, }: {
+function ColumnHeader({ name, label, col, count, x, onMove, }: {
+    name: string;
     label: string;
     col: number;
     count: number;
@@ -733,7 +731,7 @@ function ColumnHeader({ label, col, count, x, onMove, }: {
     onMove?: (to: number) => void;
 }) {
     const box = columnHeaderBox(x, label);
-    return (<g class="colhdr" role="group" tabindex={onMove ? 0 : undefined} aria-label={`${label} column, ${col + 1} of ${count}.${onMove ? " Use the arrow keys to move it." : ""}`} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => {
+    return (<g class="colhdr" data-walkthrough="map-column" data-layer={name} role="group" tabindex={onMove ? 0 : undefined} aria-label={`${label} column, ${col + 1} of ${count}.${onMove ? " Use the arrow keys to move it." : ""}`} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => {
             if (!onMove)
                 return;
             const to = e.key === "ArrowLeft" ? col - 1 : e.key === "ArrowRight" ? col + 1 : null;
@@ -797,10 +795,6 @@ function GroupBands({ graph, bands, familyBands, visible, selection, onSelect, o
             const label = group?.label ?? tax.phase?.values[band.group]?.label ?? band.group;
             const originalGroup = graph.index.groups.find(g => g.id === band.group);
             const heading = group ? (originalGroup?.short ?? label) : `${band.group} · ${label}`;
-            const member = graph.byId.get(band.ids[0]!);
-            const kind = member
-                ? `${graph.index.layers.find((l) => l.name === member.layer)?.label ?? member.layer}s`.toLowerCase()
-                : "nodes";
             return (<g key={band.group} data-id={band.group} role="button" tabIndex={0} aria-label={`${label}. Open group details`} onKeyDown={e => {
                     if (e.key !== "Enter" && e.key !== " ")
                         return;
@@ -808,9 +802,7 @@ function GroupBands({ graph, bands, familyBands, visible, selection, onSelect, o
                     e.stopPropagation();
                     onSelect(isAdditive(e) ? shown : `group:${band.group}`, isAdditive(e));
                 }} class={`band ${parent ? "family-band" : ""} ${live ? "" : "cold"} ${held ? "sel" : ""}`}>
-            <rect class="bandbox" x={band.x} y={band.y} width={band.width} height={band.height} rx={10} style={parent ? { fill: "color-mix(in srgb, var(--s6) 5%, var(--surface-1))", stroke: "color-mix(in srgb, var(--s6) 22%, var(--axis))" } : undefined}>
-              <title>{`${label} — click for details; Shift-click to select ${shown.length} ${kind}`}</title>
-            </rect>
+            <rect class="bandbox" x={band.x} y={band.y} width={band.width} height={band.height} rx={10} style={parent ? { fill: "color-mix(in srgb, var(--s6) 5%, var(--surface-1))", stroke: "color-mix(in srgb, var(--s6) 22%, var(--axis))" } : undefined}/>
             {wrapText(heading, FOLD_LABEL_CHARS, parent ? 2 : 1).map((line, i) => <text key={i} class="bandhdr" x={band.x + 12} y={band.y + BAND_LABEL_DY + i * LABEL_LINE_H}>{line}</text>)}
             {onToggleFold && <foreignObject x={band.x + band.width - 36} y={band.y + (parent ? 7 : 0)} width={28} height={24}>
               <button type="button" aria-label={`Collapse ${label}`} title={`Collapse ${label}`} style={{ width: "100%", height: "100%", padding: 0, fontSize: "16px", lineHeight: 1, pointerEvents: "auto" }} onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onPointerMove={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); onToggleFold(band.group, true); }}>−</button>
