@@ -89,6 +89,8 @@ function bandAnchor(layout: LayoutResult, key: string): {
     return frame ? { x: frame.x + BAND_PAD_X, y: frame.y } : null;
 }
 const DOUBLE_CLICK_MS = 400;
+const PHONE_W = 700;
+const PHONE_MIN_K = 0.75;
 export function GraphCanvas({ graph: sourceGraph, visible, hits, matches, held, selection, onSelect, onClear, onHover, partialGates, story, tour, onToggleFold, anchor, focusTarget, nodePresentation, children, }: Props) {
     const graph = useMemo(() => {
         const columns = sourceGraph.columns.filter(column => column.length);
@@ -202,7 +204,8 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, matches, held, 
         const covered = timeline ? timeline.right - rect.left : 0;
         return covered > 0 && covered < rect.width / 2 ? covered : 0;
     };
-    const fit = useMemo(() => () => {
+    /** On a phone the whole map is unreadably small, so it opens zoomed in; the fit button still shows it all. */
+    const fit = useMemo(() => (whole = false) => {
         const rect = viewRef.current?.getBoundingClientRect();
         if (!rect || rect.width === 0 || rect.height === 0) {
             pendingFit.current = true;
@@ -213,8 +216,10 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, matches, held, 
         const topInset = controls ? Math.max(10, controls.bottom - rect.top + 12) : 10;
         const availableHeight = Math.max(1, rect.height - topInset - 10);
         const left = coveredLeft(rect);
-        const k = Math.min((rect.width - left) / layout.width, availableHeight / layout.height, 1) * 0.98;
-        setTransform({ x: left + (rect.width - left - layout.width * k) / 2, y: topInset, k });
+        const all = Math.min((rect.width - left) / layout.width, availableHeight / layout.height, 1) * 0.98;
+        const k = !whole && window.innerWidth <= PHONE_W ? Math.max(all, PHONE_MIN_K) : all;
+        // A map wider than the window starts at its left edge, where reading starts.
+        setTransform({ x: left + Math.max(8, (rect.width - left - layout.width * k) / 2), y: topInset, k });
     }, [layout]);
     useEffect(() => {
         const measure = () => {
@@ -756,7 +761,7 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, matches, held, 
           <button onClick={() => zoomBy(0.8)} title="Zoom out" aria-label="Zoom out">
             −
           </button>
-          <button class="small" data-walkthrough="map-fit" onClick={fit} title="Fit to window" aria-label="Fit to window">
+          <button class="small" data-walkthrough="map-fit" onClick={() => fit(true)} title="Fit to window" aria-label="Fit to window">
             fit
           </button>
         </div>

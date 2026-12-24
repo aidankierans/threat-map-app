@@ -555,6 +555,9 @@ export function App() {
     const [chosenPath, setChosenPath] = useState<{ of: StoryResult; at: number } | null>(null);
     const pathAt = chosenPath?.of === story ? chosenPath!.at : 0;
     const path = story?.stories[pathAt];
+    // With nothing selected and no path traced there are no details to show.
+    const panelHasContent = selection.length > 0 || !!story;
+    const panelShown = panelOpen && panelHasContent;
     const hideable = useMemo(() => selection.filter((id) => graph.byId.has(id)), [graph, selection]);
     const openBands = useMemo(() => {
         const automatic = bandsOf(view, [
@@ -852,13 +855,13 @@ export function App() {
       </form>}
 
       
-      <main class={panelOpen && route.view.kind === "tree" ? "paneled" : undefined}>
+      <main class={panelShown && route.view.kind === "tree" ? "paneled" : undefined}>
         {changeLogOpen && <ChangeLog onClose={() => setChangeLogOpen(false)} onRestore={id => { setMapRestoreId(id); setChangeLogOpen(false); }}/>}
         {mapEditId && <section class="doc admin-console"><SharedMapEditor id={mapEditId} onPublished={setMapCatalog} onClose={() => setMapEditId(null)}/></section>}
         {mapRestoreId && <section class="doc admin-console"><MapRestoreReview revisionId={mapRestoreId} onPublished={setMapCatalog} onClose={() => setMapRestoreId(null)}/></section>}
         {caseError && <div class="case-error" role="alert">{caseError}<button onClick={leaveCase}>Return to map</button></div>}
         {isCase && (!reader || caseLoading) && !caseError && <p role="status">Loading case study…</p>}
-        {isCase && reader && !caseLoading && !caseError && <CaseWorkspace key={caseUiRestore.key} ui={caseUiRestore.ui} onUi={ui => { caseUi.current = ui; }} actions={<CaseActions localCases={devtools?.localCases} embedMap={!!localState?.changed} index={index} prose={prose} reader={reader} dispatch={dispatchCase} onSaved={doc => setRoute(r => {
+        {isCase && reader && !caseLoading && !caseError && <CaseWorkspace key={caseUiRestore.key} tutorial={!!walkthroughTour} ui={caseUiRestore.ui} onUi={ui => { caseUi.current = ui; }} actions={<CaseActions localCases={devtools?.localCases} embedMap={!!localState?.changed} index={index} prose={prose} reader={reader} dispatch={dispatchCase} onSaved={doc => setRoute(r => {
                     if (r.view.kind !== "case")
                         return r;
                     const next: RouteState = { ...r, view: { kind: "case", id: doc.identity.revisionId, step: r.view.step } };
@@ -879,15 +882,15 @@ export function App() {
                 {view.drawn.size === 0 && (<p class="canvas-empty" role="status">
                     Nothing is left to show, because everything depends on something that is hidden. Press “Reset all filters” to bring the map back.
                   </p>)}
-                {!panelOpen && (<div class="panelctl">
+                {!panelShown && (<div class="panelctl">
                     <DocHistoryButtons graph={graph} nav={nav}/>
-                    <button class="showpanel" onClick={() => setPanelOpen(true)} title="Show the detail panel">
+                    {panelHasContent && <button class="showpanel" onClick={() => setPanelOpen(true)} title="Show the detail panel">
                       ‹ Details
-                    </button>
+                    </button>}
                   </div>)}
               </GraphCanvas>
             </div>
-            {panelOpen && (<Panel graph={graph} prose={prose} selection={selection} nav={nav} onCanvas={kept} selectable={visible} onSelectContents={(ids) => select(ids, false)} onSelect={(id) => select(id, false)} onClose={() => setPanelOpen(false)} folded={folded} onToggleFold={flipFold} editable={editable} devtools={devtools} story={story} path={pathAt} onPath={at => story && setChosenPath({ of: story, at })} onSaveCase={() => createCase()}/>)}
+            {panelShown && (<Panel graph={graph} prose={prose} selection={selection} nav={nav} onCanvas={kept} selectable={visible} onSelectContents={(ids) => select(ids, false)} onSelect={(id) => select(id, false)} onClose={() => setPanelOpen(false)} folded={folded} onToggleFold={flipFold} editable={editable} devtools={devtools} story={story} path={pathAt} onPath={at => story && setChosenPath({ of: story, at })} onSaveCase={() => createCase()}/>)}
           </>)}
 
         {route.view.kind === "bibliography" && <BibliographyView prose={prose} catalog={shared} onPublished={published} requestedSource={route.view.source}/>}

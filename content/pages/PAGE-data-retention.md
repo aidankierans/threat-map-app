@@ -8,6 +8,10 @@ provenance: ai-drafted
 cites: []
 ---
 
-This site does not ask you to sign in, and it does not upload your work. Case studies, notes, edits to the map, saved views, your theme and tutorial progress are stored only in your own browser, on your device; clearing your browser's site data deletes them, so export a file to keep a copy. Files you export are made in your browser, and only you decide who receives them. A link to a map view carries its settings in the part of the address after “#”, which your browser does not send to the server.
+**We never see your case studies.** They aren't uploaded anywhere.
 
-The server that hosts the site may keep standard request logs, such as IP addresses and the times pages were requested.
+There are no accounts here. Your case studies, notes, map edits, saved views and settings are saved in your own browser. If you clear your browser's data for this site, they're gone, so export anything you want to keep. An exported file only goes where you send it.
+
+A link to a map view stores the view's settings after the “#” in the address. Your browser doesn't send that part to the site.
+
+The server hosting this site may keep ordinary request logs, such as IP addresses and the times pages were visited.

@@ -27,6 +27,8 @@ interface Props {
     onStep: (n: number) => void;
     onLeave: () => void;
     saved: boolean;
+    /** The tutorial is running. */
+    tutorial?: boolean;
     /** View state to start from, so the tutorial's Back button can return to an earlier step exactly. */
     ui?: CaseUi | null;
     onUi?: (ui: CaseUi | null) => void;
@@ -37,7 +39,7 @@ export interface CaseUi {
     choices: string[];
     timeline: boolean;
 }
-export function CaseWorkspace({ actions, index: hostIndex, prose: hostProse, reader, dispatch, step: requested, onStep: advance, onLeave, saved, ui, onUi }: Props) {
+export function CaseWorkspace({ actions, index: hostIndex, prose: hostProse, reader, dispatch, step: requested, onStep: advance, onLeave, saved, tutorial = false, ui, onUi }: Props) {
     const doc = useMemo(() => draftDocument(reader), [reader]);
     const index = useMemo(() => doc.embeddedMap ? portableIndex(doc.embeddedMap, doc.map) : hostIndex, [doc.embeddedMap, doc.map, hostIndex]);
     const prose = useMemo(() => doc.embeddedMap ? portableProse(doc.embeddedMap, index) : hostProse, [doc.embeddedMap, index, hostProse]);
@@ -45,7 +47,10 @@ export function CaseWorkspace({ actions, index: hostIndex, prose: hostProse, rea
     const [editing, setEditing] = useState(false);
     const [limit, setLimit] = useState(true);
     const [actorsVisible, setActorsVisible] = useState(false);
-    const [timelineVisible, setTimelineVisible] = useState(ui?.timeline ?? true);
+    // Phones have room for the map or the timeline, so they start on the map, zoomed in on the
+    // current step. The tutorial points at both controls and needs them in their usual state.
+    const [phone] = useState(() => window.innerWidth <= 700 && !tutorial);
+    const [timelineVisible, setTimelineVisible] = useState(ui?.timeline ?? !phone);
     const [detail, setDetail] = useState<string | null>(ui?.detail ?? null);
     const [detailChoices, setDetailChoices] = useState<string[]>(ui?.choices ?? []);
     const columns = useRef<HTMLDivElement>(null);
@@ -101,7 +106,16 @@ export function CaseWorkspace({ actions, index: hostIndex, prose: hostProse, rea
         ids: string[];
         sequence: number;
     } | null>(null);
-    const [focusCurrentStep, setFocusCurrentStep] = useState(ui?.focus ?? false);
+    const [focusCurrentStep, setFocusCurrentStep] = useState(ui?.focus ?? phone);
+    // A tutorial started over an open case needs the same two controls as one that opens it.
+    const wasTutorial = useRef(tutorial);
+    useLayoutEffect(() => {
+        if (tutorial && !wasTutorial.current && window.innerWidth <= 700) {
+            setTimelineVisible(true);
+            setFocusCurrentStep(false);
+        }
+        wasTutorial.current = tutorial;
+    }, [tutorial]);
     useLayoutEffect(() => onUi?.({ focus: focusCurrentStep, detail, choices: detailChoices, timeline: timelineVisible }), [focusCurrentStep, detail, detailChoices, timelineVisible]);
     useLayoutEffect(() => () => onUi?.(null), []);
     const step = Math.max(0, Math.min(doc.content.presentation.steps.length - 1, requested));

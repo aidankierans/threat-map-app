@@ -11,6 +11,8 @@ cites:
 
 This is a tool for mapping how an AI agent's access and actions could lead to harm. Laying out the evidence for each step helps us make sense of AI incidents that have already happened and anticipate risks in the near future. The threat map view exists to show how different paths connect, so you can see what a form of access could lead to and what an outcome depends on. The case study view exists to take you through one path a step at a time, with the support for each claim and the open questions.
 
+Please share it and use it to reduce risk. The code for this website is MIT licensed and on GitHub at [aidankierans/threat-map-app](https://github.com/aidankierans/threat-map-app). You can use it to build maps of other systems and incidents, with your own nodes, prerequisites, sources and case studies.
+
 ## Who it's for
 
 The tool is for people who need to reason about risks from AI agents and show others their reasoning. That includes safety and security researchers who study incidents and threats, and teams that build, test or deploy agents. It's also for anyone reviewing a risk argument who wants to check its assumptions and evidence.
@@ -35,6 +37,4 @@ The map also gives no probabilities. A path shows that a sequence is possible un
 
 ## About this example
 
-The map included here illustrates the toolkit using a single incident, the Hugging Face intrusion described in METR's investigation. It keeps the uncertainty and the incomplete prerequisite groups, and not every connection in it was observed. [@metr-huggingface-investigation]
-
-You can use the toolkit to build maps of other systems and incidents, with their own nodes, prerequisites, sources and case studies. The source code for the toolkit and this example is on GitHub at [aidankierans/threat-map-app](https://github.com/aidankierans/threat-map-app).
+The map included here shows one incident, the Hugging Face intrusion described in METR's investigation. The connections are our reading of what each step depended on, not a list of things METR observed, and some lists of prerequisites are incomplete. [@metr-huggingface-investigation]

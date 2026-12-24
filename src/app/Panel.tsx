@@ -38,7 +38,7 @@ export function Panel({ graph, prose, selection, nav, onCanvas, selectable, onSe
         ✕
       </button>
       {story && <StoryPanel graph={graph} result={story} path={path} onPath={onPath} onSelect={onSelect} onSaveCase={onSaveCase}/>}
-      {selection.length === 0 ? (story ? null : <Intro graph={graph}/>) : (<>
+      {selection.length === 0 ? null : (<>
           {selection.length > 1 && (<p class="hint" style={{ marginBottom: 10 }}>
               {selection.length} items selected — shift-click to add or remove one.
             </p>)}
@@ -415,42 +415,5 @@ function StackPlace({ graph, node, onSelect, }: {
               {jump(c)}
             </span>))}
         </p>)}
-    </>);
-}
-function Intro({ graph }: {
-    graph: Graph;
-}) {
-    const s = graph.index.stats;
-    return (<>
-      <div class="kicker">How to read this</div>
-      <h2>How the pathways connect</h2>
-      <p>
-        Read from left to right: <Term term="affordance">access and capabilities</Term>
-        {" "}can enable <Term term="failure-mode">harmful actions</Term>. These actions can
-        produce <Term term="condition">conditions</Term> that lead to an <Term term="outcome">outcome</Term>.
-        {" "}<Term term="component">Components</Term> and <Term term="stage">stages</Term> provide context.
-      </p>
-      <p>
-        Connections show <Term term="prerequisite">prerequisites</Term>. An AND gate means
-        its inputs are needed together; separate groups represent alternatives.
-        A declared gap means the map does not establish the full requirement.
-      </p>
-      <p>
-        Select a node or connection to read its details. With a keyboard, Tab to the map, move with the
-        arrow keys, press Enter to open a node and Space to add it to your selection.
-      </p>
-      
-      <p>
-        Use <strong>{"Show context"}</strong> to reveal components and stages. Open a group to see its members,
-        or choose <strong>Case studies</strong> to follow one example.
-      </p>
-      <p>
-        {s.nodes} nodes · {s.edges} connections · {s.references} {s.references === 1 ? "source" : "sources"}.
-      </p>
-      <p class="hint">
-        Drag to pan, scroll or use the +/− buttons to zoom. Click the background, or press Escape,
-        to put this panel away and give the picture the whole window; the ← and → buttons stay on
-        the canvas and bring it back.
-      </p>
     </>);
 }
