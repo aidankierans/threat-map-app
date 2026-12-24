@@ -1,5 +1,5 @@
 {
-  "title": "Threat map — Hugging Face incident",
+  "title": "Threat map — AI agent incidents",
   "sourceBase": "",
   "tutorialCase": "collective-intrusion",
   "displayFamilies": [
@@ -8,7 +8,8 @@
       "label": "Evaluation access",
       "layer": "affordance",
       "members": [
-        "AF-packages"
+        "AF-packages",
+        "AF-egress"
       ]
     }
   ],

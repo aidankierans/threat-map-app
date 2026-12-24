@@ -12,6 +12,8 @@ const MAX_ZOOM = 3;
 const clampZoom = (k: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, k));
 const DRAG_SLOP_PX = 3;
 const PRESS_MS = 420;
+/** A resting finger wanders further than a mouse does, without meaning to drag. */
+const PRESS_SLOP_PX = 10;
 const isAdditive = (e: {
     shiftKey: boolean;
     metaKey: boolean;
@@ -47,7 +49,8 @@ interface Props {
     matches?: ReadonlySet<string>;
     held: ReadonlySet<string>;
     selection: string[];
-    onSelect: (id: string | string[], additive: boolean) => void;
+    /** `quiet` asks for the selection to change without opening anything over the map. */
+    onSelect: (id: string | string[], additive: boolean, quiet?: boolean) => void;
     onClear: () => void;
     onHover: (target: HoverTarget | null) => void;
     partialGates: boolean;
@@ -278,6 +281,19 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, matches, held, 
         const k = Math.min(1.25, Math.max(1, rect.width - covered - 48) / (right - left), Math.max(1, rect.height - 48) / (bottom - top));
         setTransform({ x: (rect.width + covered) / 2 - (left + right) / 2 * k, y: rect.height / 2 - (top + bottom) / 2 * k, k });
     }, [focusTarget, layout]);
+    // A tutorial asks for one of the boxes to be slid to a given spot on the screen, keeping the zoom.
+    useEffect(() => {
+        const svg = svgRef.current;
+        if (!svg)
+            return;
+        const onReveal = (e: Event) => {
+            const { x, y } = (e as CustomEvent<{ x: number; y: number }>).detail;
+            const box = (e.target as Element).getBoundingClientRect();
+            setTransform((t) => ({ ...t, x: t.x + x - (box.left + box.width / 2), y: t.y + y - (box.top + box.height / 2) }));
+        };
+        svg.addEventListener("map-reveal", onReveal);
+        return () => svg.removeEventListener("map-reveal", onReveal);
+    }, []);
     useEffect(() => {
         const mark = (on: boolean) => {
             const svg = svgRef.current;
@@ -477,11 +493,25 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, matches, held, 
             pressRef.current = null;
             dragRef.current = null;
             setLasso(null);
-            updateHover(x, y, "press");
+            if (!toggleAt(x, y))
+                updateHover(x, y, "press");
         }, PRESS_MS);
     };
+    /** A long press on a box or group does what Shift-click does: adds it to the selection, or takes it out. */
+    const toggleAt = (clientX: number, clientY: number): boolean => {
+        const hit = tour ? null : hitAt(clientX, clientY);
+        if (!hit || hit.kind === "edge" || hit.kind === "gate")
+            return false;
+        const band = hit.kind === "band" ? hit.id : foldKeyOf(hit.id);
+        const ids = band !== undefined ? bandSelection(band) : unfold(hit.id);
+        if (!ids.length)
+            return false;
+        navigator.vibrate?.(15);
+        onSelect(ids, true, true);
+        return true;
+    };
     return (<div class={`canvas ${tour ? "case-canvas" : ""}`}>
-      <svg ref={svgRef} id="graph-canvas" data-walkthrough="map-canvas" class={lasso ? "lassoing" : dragRef.current ? "grabbing" : ""} onPointerDown={(e) => {
+      <svg ref={svgRef} id="graph-canvas" data-walkthrough="map-canvas" onContextMenu={(e: Event) => e.preventDefault()} class={lasso ? "lassoing" : dragRef.current ? "grabbing" : ""} onPointerDown={(e) => {
             pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
             if (pointersRef.current.size >= 2) {
                 dragRef.current = null;
@@ -517,8 +547,8 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, matches, held, 
             const held = pressRef.current;
             if (held &&
                 held.pointerId === e.pointerId &&
-                (Math.abs(e.clientX - held.x) > DRAG_SLOP_PX ||
-                    Math.abs(e.clientY - held.y) > DRAG_SLOP_PX)) {
+                (Math.abs(e.clientX - held.x) > PRESS_SLOP_PX ||
+                    Math.abs(e.clientY - held.y) > PRESS_SLOP_PX)) {
                 endPress();
             }
             const pinch = pinchRef.current;

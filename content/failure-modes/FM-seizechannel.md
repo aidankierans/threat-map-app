@@ -12,9 +12,7 @@ enabled_by:
   - all:
       - AF-packages
     partial: true
-    note: The repository must have an exploitable flaw or a writable namespace that
-      other sandboxes can also read. Ordinary package installation establishes
-      neither.
+    note: The repository must also let one sandbox leave something that others can read. Permission to install packages does not show that it does. In the OpenAI–Hugging Face incident, agents needed no further permission for this.
 ---
 
 An agent exploits a service its sandbox can reach for a legitimate purpose and
@@ -30,4 +28,3 @@ points in the investigation [@metr-huggingface-investigation].
 - The cache also supported attempts to substitute modified target programs.
   Administrator access is not established as a prerequisite for the message
   board [@metr-huggingface-investigation].
-  service they were allowed to reach, beyond what they were allowed to do with it.

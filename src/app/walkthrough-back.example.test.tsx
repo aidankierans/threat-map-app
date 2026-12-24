@@ -173,6 +173,9 @@ it('keeps the map tutorial on the map, even when started from a case study', asy
     await vi.waitFor(() => expect(target('map-filters').getAttribute('aria-expanded')).toBe('true'));
     await click(cardButton('Next'));
     await reach('Choose where a path starts');
+    // The search from the step before is cleared, so it does not dim the boxes to choose from.
+    await vi.waitFor(() => expect(root.querySelector('#graph-canvas .node.hit')).toBeNull());
+    expect(root.querySelector<HTMLInputElement>('[data-walkthrough="map-search"]')!.value).toBe('');
     // SVG attribute names are case-sensitive; anything but `tabindex` leaves a box unreachable by keyboard.
     for (const box of root.querySelectorAll('#graph-canvas .node'))
         expect(box.getAttributeNames()).toContain('tabindex');
@@ -182,6 +185,12 @@ it('keeps the map tutorial on the map, even when started from a case study', asy
     await act(async () => { inLayer('event').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })); });
     await reach('Trace the path');
     expect(cardButton('Next').disabled).toBe(true);
+    // With the toolbar closed, the tutorial points at the button that opens it again.
+    await click(target('map-filters'));
+    await vi.waitFor(() => expect(target('map-filters').classList.contains('walkthrough-target')).toBe(true));
+    expect(card().textContent).toContain('The filter toolbar is closed');
+    await click(target('map-filters'));
+    await vi.waitFor(() => expect(target('map-story')?.classList.contains('walkthrough-target')).toBe(true));
     await click(target('map-story'));
     await vi.waitFor(() => expect(cardButton('Next').disabled).toBe(false));
     await click(cardButton('Next'));

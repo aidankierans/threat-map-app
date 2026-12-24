@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { guideArrow, uncoverPoint } from "./walkthrough-geometry.js";
+import { guideArrow, trimBox, uncoverPoint } from "./walkthrough-geometry.js";
 
 it.each([
   { left: 0, top: 100, width: 100, height: 40 },
@@ -27,4 +27,13 @@ it("points at the edge a covered control comes out from", () => {
   const bar = { left: 100, top: 0, width: 600, height: 120 };
   expect(uncoverPoint({ x: 110, y: 40 }, bar, viewport, "y")).toEqual({ x: 110, y: 120 });
   expect(uncoverPoint({ x: 110, y: 40 }, bar, viewport)).toEqual({ x: 100, y: 40 });
+});
+
+it("trims overlays off a map, keeping the largest part", () => {
+  const map = { left: 0, top: 100, width: 1200, height: 600 };
+  const details = { left: 900, top: 100, width: 300, height: 600 };
+  expect(trimBox(map, details)).toEqual({ left: 0, top: 100, width: 900, height: 600 });
+  const filters = { left: 0, top: 100, width: 900, height: 90 };
+  expect(trimBox({ ...map, width: 900 }, filters)).toEqual({ left: 0, top: 190, width: 900, height: 510 });
+  expect(trimBox(map, map)).toBeNull();
 });

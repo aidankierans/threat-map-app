@@ -34,6 +34,19 @@ export function uncoverPoint(hidden: Point, cover: GuideBox, viewport: GuideBox,
     const nearest = pool.sort((a, b) => distance(a) - distance(b))[0];
     return clampToBox(nearest ?? hidden, cover, viewport);
 }
+/** The largest part of `box` on one side of `cover`, or null if the cover leaves none of it. */
+export function trimBox(box: GuideBox, cover: GuideBox): GuideBox | null {
+    // Copied field by field: spreading a DOMRect copies nothing.
+    const { left, top, width, height } = box;
+    const whole = { left, top, width, height }, right = left + width, bottom = top + height;
+    const rest = [
+        { ...whole, width: Math.min(right, cover.left) - left },
+        { ...whole, left: Math.max(left, cover.left + cover.width), width: right - Math.max(left, cover.left + cover.width) },
+        { ...whole, height: Math.min(bottom, cover.top) - top },
+        { ...whole, top: Math.max(top, cover.top + cover.height), height: bottom - Math.max(top, cover.top + cover.height) },
+    ].filter(part => part.width > 0 && part.height > 0);
+    return rest.sort((a, b) => b.width * b.height - a.width * a.height)[0] ?? null;
+}
 export function guideArrow(card: GuideBox, target: GuideBox, gap = 6) {
     const cx = card.left + card.width / 2, cy = card.top + card.height / 2;
     const tx = target.left + target.width / 2, ty = target.top + target.height / 2;

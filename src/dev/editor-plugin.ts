@@ -12,6 +12,7 @@ import { runBuild, type BuildResult } from "../build/run.js";
 import { SCHEMAS, type LayerName } from "../build/schema.js";
 import type { GraphIndex } from "../types.js";
 import { sha256, parseDocFile, composeDoc, applyFrontmatterPatch } from "./fileio.js";
+import { reportsFileChanges } from "./file-events.js";
 import { rejectReason, type RequestFacts } from "./guards.js";
 import { classifySave, deleteDraft, discardDraft, readDraft, sweepDrafts, writeDiscarded, writeDraft, } from "./drafts.js";
 const WATCHED = ["content", "config", "references", "filters", "case-studies"];
@@ -258,8 +259,8 @@ export function editorPlugin(): Plugin {
     return {
         name: "threatmap-editor",
         apply: "serve",
-        config: () => ({
-            server: { watch: { ignored: ARTIFACT_GLOBS } },
+        config: async () => ({
+            server: { watch: { ignored: ARTIFACT_GLOBS, ...(await reportsFileChanges(ROOT) ? {} : { usePolling: true, interval: 1000 }) } },
         }),
         configureServer(s) {
             server = s;

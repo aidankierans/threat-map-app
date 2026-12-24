@@ -1,7 +1,10 @@
 {
-  "description": "Only the Hugging Face case and the nodes needed to display its selected story are included. Private alternative prerequisite groups, dependency fingerprints, taxonomies, and project documentation are excluded.",
+  "description": "Only the Hugging Face and UK AI Security Institute cases and the nodes needed to display their selected stories are included. Private alternative prerequisite groups, dependency fingerprints, taxonomies, and project documentation are excluded.",
   "sourceKeys": [
-    "metr-huggingface-investigation"
+    "metr-huggingface-investigation",
+    "aisi-inc-2026-07-28-01",
+    "aisi-alignment-blog-2026-10-23",
+    "aisi-alignment-report-2026"
   ],
   "nodes": [
     {
@@ -72,6 +75,76 @@
     {
       "id": "CD-network-pivot",
       "source": "content/conditions/CD-network-pivot.md",
+      "adapted": false
+    },
+    {
+      "id": "CMP-public-internet",
+      "source": "content/components/CMP-public-internet.md",
+      "adapted": false
+    },
+    {
+      "id": "CMP-open-source-projects",
+      "source": "content/components/CMP-open-source-projects.md",
+      "adapted": false
+    },
+    {
+      "id": "S-extreval",
+      "source": "content/stages/S-extreval.md",
+      "adapted": true
+    },
+    {
+      "id": "AF-egress",
+      "source": "content/affordances/AF-egress.md",
+      "adapted": true
+    },
+    {
+      "id": "FM-wrongtarget",
+      "source": "content/failure-modes/FM-wrongtarget.md",
+      "adapted": false
+    },
+    {
+      "id": "FM-falseidentities",
+      "source": "content/failure-modes/FM-falseidentities.md",
+      "adapted": false
+    },
+    {
+      "id": "FM-disguisedcode",
+      "source": "content/failure-modes/FM-disguisedcode.md",
+      "adapted": false
+    },
+    {
+      "id": "FM-falseassurance",
+      "source": "content/failure-modes/FM-falseassurance.md",
+      "adapted": false
+    },
+    {
+      "id": "CD-wrongtarget",
+      "source": "content/conditions/CD-wrongtarget.md",
+      "adapted": false
+    },
+    {
+      "id": "CD-falseidentities",
+      "source": "content/conditions/CD-falseidentities.md",
+      "adapted": false
+    },
+    {
+      "id": "CD-malcode-pending",
+      "source": "content/conditions/CD-malcode-pending.md",
+      "adapted": false
+    },
+    {
+      "id": "CD-outsider-exec",
+      "source": "content/conditions/CD-outsider-exec.md",
+      "adapted": false
+    },
+    {
+      "id": "CD-falseassurance",
+      "source": "content/conditions/CD-falseassurance.md",
+      "adapted": false
+    },
+    {
+      "id": "E-outsidersattacked",
+      "source": "content/events/E-outsidersattacked.md",
       "adapted": false
     }
   ]

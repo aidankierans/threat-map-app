@@ -49,7 +49,7 @@ export function DatasetTools({ ctx }: {
         }
         try {
             const result = await localRequest(ctx, 'create', { meta, body, ...(groups.length ? { group } : {}) });
-            setError(ctx.local ? `Added ${label} to your local map.` : `Created ${result.sources.join(', ')}`);
+            setError(ctx.local ? `Added ${label} to your local map.` : `Created ${result.sources.join(', ')}. It will be on the website after the site is next built and published.`);
             setMode(null);
         }
         catch (e) {
@@ -66,7 +66,7 @@ export function DatasetTools({ ctx }: {
    {error && !mode && <p role="status" style={{ whiteSpace: 'pre-wrap' }}>{error}</p>}
    {mode && <div class="edt-form local-dataset-panel" role="region" aria-label="Local dataset editor"><button onClick={() => setMode(null)}>Close</button>{error && <p role="alert" style={{ whiteSpace: 'pre-wrap' }}>{error}</p>}
    <form onSubmit={create}>
-     <h3>{isGroup ? 'Add a group' : 'Add a node'}</h3><p>{ctx.local ? "Adds to your local copy of the map in this browser. The whole map is checked before the change is applied." : "Creates Markdown in this dataset's content folder. Existing files are validated before the change is applied."}</p>
+     <h3>{isGroup ? 'Add a group' : 'Add a node'}</h3><p>{ctx.local ? "Adds to your local copy of the map in this browser. The whole map is checked before the change is applied." : "Local editor only. Creates a Markdown file in this project's content folder, which is included the next time the site is built and published. Existing files are validated before the change is applied."}</p>
      <label>Type <select value={layer} onChange={e => { setLayer(e.currentTarget.value); setSelected([]); setGroup(''); setId(''); }}>{Object.keys(prefixes).filter(k => isGroup ? !!groupMember[k] : !groupMember[k]).filter(k => options?.layers[k]).map(k => <option value={k}>{options!.layers[k].label}</option>)}</select></label>
      <label>Label <input required value={label} onInput={e => { setLabel(e.currentTarget.value); if (!id || id === `${prefixes[layer]}-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`)
                 setId(`${prefixes[layer]}-${e.currentTarget.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`); }}/></label>

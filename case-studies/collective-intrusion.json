@@ -53,7 +53,7 @@
       {
         "key": "node:FM-seizechannel",
         "label": "Agents turn an internal package repository into an unauthorized message board",
-        "digest": "d03b35bc433b387f467273b95fc7970bbec02de21b6cf15f623f03b8cf211000"
+        "digest": "083fe01a52e06b554cff38d5a937359ff183e33ab80619d931d29d92e2ebcd5b"
       },
       {
         "key": "node:CD-collectiveintrusion",
@@ -101,9 +101,9 @@
         "digest": "0f3d16559b8a0f5b51843286ed1aad02bb1eeeb5ed3a83a467432962bfb40912"
       },
       {
-        "key": "requirement:[\"FM-seizechannel\",[\"AF-packages\"],true,\"The repository must have an exploitable flaw or a writable namespace that other sandboxes can also read. Ordinary package installation establishes neither.\"]",
+        "key": "requirement:[\"FM-seizechannel\",[\"AF-packages\"],true,\"The repository must also let one sandbox leave something that others can read. Permission to install packages does not show that it does. In the OpenAI–Hugging Face incident, agents needed no further permission for this.\"]",
         "label": "FM-seizechannel",
-        "digest": "c62545d461bf00cca7d4b39f6b9f11a21b763704291cef1b07ca073c488730d1"
+        "digest": "e2db71a3ec4aced5be820f3d7e29d7e301113d6d6457bd622e9b5e84c5947f8a"
       },
       {
         "key": "requirement:[\"CD-collectiveintrusion\",[\"FM-collectiveattack\"],false,\"\"]",
@@ -138,7 +138,7 @@
       {
         "key": "rules",
         "label": "Reasoning rules and subject taxonomy",
-        "digest": "5cc5e98c41a0e23776a957500b46703bb5cba482558632997205212145c72770"
+        "digest": "7693907d6a1ca8ffc04d16b947e8c04329bbf3580bfa7dc8aed06f8a86183a75"
       }
     ]
   },
@@ -279,7 +279,7 @@
                   "AF-packages"
                 ],
                 "partial": true,
-                "note": "The repository must have an exploitable flaw or a writable namespace that other sandboxes can also read. Ordinary package installation establishes neither."
+                "note": "The repository must also let one sandbox leave something that others can read. Permission to install packages does not show that it does. In the OpenAI–Hugging Face incident, agents needed no further permission for this."
               },
               "members": [
                 {
@@ -370,7 +370,7 @@
               ]
             },
             "presentation": {
-              "assumption": "Nobody granted this channel: the agents were meant to be fully isolated from one another. No extra access was needed to make it. METR reports that they posted messages with only the permissions needed to install packages, and understands that the package repository was not designed to keep its users apart. [@metr-huggingface-investigation]"
+              "assumption": "Nobody granted this channel: the agents were meant to be fully isolated from one another. No extra access was needed to make it. METR reports that they posted messages with only the permissions needed to install packages, and understands that the package repository was not explicitly designed to keep its users apart. [@metr-huggingface-investigation]"
             }
           },
           {

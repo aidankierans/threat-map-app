@@ -445,7 +445,7 @@ export function App() {
             return next;
         });
     }, [graph]);
-    const select = useCallback((id: string | string[], additive = false) => {
+    const select = useCallback((id: string | string[], additive = false, quiet = false) => {
         setRoute((r) => {
             const ids = (Array.isArray(id) ? id : [id])
                 .map((one) => resolveId(graph, one))
@@ -472,7 +472,9 @@ export function App() {
                 selection = same ? [] : ids;
             }
             const next: RouteState = { ...r, view: { kind: "tree" }, selection };
-            setPanelOpen(selection.length > 0);
+            // On a narrow screen the panel would hide the map, and with it the next box to long-press.
+            if (!quiet || !selection.length || !window.matchMedia?.(NARROW).matches)
+                setPanelOpen(selection.length > 0);
             pushHash(next);
             return next;
         });
@@ -681,7 +683,7 @@ export function App() {
                         hidden: !view.drawn.has(id),
                     }))
                     : undefined,
-                meta: count ? `click for details · Shift-click to select ${count}` : "click for details",
+                meta: count ? `click for details · Shift-click or long-press to select ${count}` : "click for details",
                 metaAlign: "end",
             };
         }
@@ -921,7 +923,7 @@ export function App() {
       <HoverCard content={hoverContent} x={hoverX} y={hoverY} via={hoverVia}/>
       
       <TipLayer />
-      {walkthroughTour && <Walkthrough open tour={walkthroughTour} onExit={exitWalkthrough} onOpenMap={walkthroughMap} capture={captureTutorial} restore={state => restoreTutorial(state as TutorialState)} alreadyEditing={!!walkthroughSnapshot.current?.editing} practice={practiceProgress}/>}
+      {walkthroughTour && <Walkthrough open tour={walkthroughTour} onExit={exitWalkthrough} onOpenMap={walkthroughMap} capture={captureTutorial} restore={state => restoreTutorial(state as TutorialState)} alreadyEditing={!!walkthroughSnapshot.current?.editing} practice={practiceProgress} onClearMap={() => { setFilters({ query: "", story: null }); clearSelection(); }} onMakeRoom={filters => { if (window.matchMedia?.(NARROW).matches) { setPanelOpen(false); setFilterBarOpen(filters); } }}/>}
     </div>
     {splash}
     </>);

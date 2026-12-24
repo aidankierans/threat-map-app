@@ -468,12 +468,7 @@ export function traceStories(g: Graph, selection: readonly string[], mode: Story
             const story = derive(destination, ends.waypoints);
             if (story)
                 stories.push(story);
-            else if (ends.waypoints.length) {
-                problems.push(`No route reaches ${label(destination)} (${destination}) through all of ` +
-                    `${ends.waypoints.map((id) => `${label(id)} (${id})`).join(", ")}. ` +
-                    `Try "any", or take one of them out of the selection.`);
-            }
-            else {
+            else if (!ends.waypoints.length) {
                 problems.push(`Nothing on this canvas closes a gate group of ${label(destination)} (${destination}). ` +
                     `Either a conjunct is filtered out, or the map has no route to it.`);
             }
@@ -491,11 +486,8 @@ export function traceStories(g: Graph, selection: readonly string[], mode: Story
                     continue;
                 }
                 const story = derive(destination, [waypoint]);
-                if (!story) {
-                    problems.push(`No route reaches ${label(destination)} (${destination}) through ` +
-                        `${label(waypoint)} (${waypoint}).`);
+                if (!story)
                     continue;
-                }
                 const shape = `${destination}\u0000${[...story.nodes].sort().join(",")}`;
                 const already = drawn.get(shape);
                 if (already) {

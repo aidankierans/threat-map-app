@@ -23,15 +23,15 @@ export function CaseActions({ localCases, embedMap = false, index, prose, reader
     const draftId=useRef(crypto.randomUUID());
     useEffect(()=>{
         if(!localCases)return;
-        setLocalStatus('Saving a recovery copy in the project folder…');
+        setLocalStatus('Saving a backup on this computer…');
         const snapshot=reader;
         const timer=setTimeout(()=>{
             const doc=draftDocument(snapshot);
             doc.identity={analysisId:snapshot.baseline?.identity.analysisId??draftId.current,revisionId:crypto.randomUUID()};
             if(snapshot.baseline)doc.parent=snapshot.baseline.identity;
             draftWrites.current=draftWrites.current.then(async()=>{
-                try{const source=await localCases.draft(doc);if(currentReader.current===snapshot)setLocalStatus(`A recovery copy is saved on this computer, in the project folder: ${source}.`);}
-                catch(e){if(currentReader.current===snapshot)setLocalStatus(`Recovery file could not be saved: ${e instanceof Error?e.message:String(e)}`);}
+                try{const source=await localCases.draft(doc);if(currentReader.current===snapshot)setLocalStatus(`A backup of your work is saved on this computer in ${source}. Backups are not published.`);}
+                catch(e){if(currentReader.current===snapshot)setLocalStatus(`Backup could not be saved: ${e instanceof Error?e.message:String(e)}`);}
             });
         },600);
         return ()=>clearTimeout(timer);
@@ -90,7 +90,7 @@ export function CaseActions({ localCases, embedMap = false, index, prose, reader
                     dispatch({type:'open',state:{...reader,baseline:document,savePolicy:'continue'}});
                     onSaved(document);
                 }
-                setError(`Saved to local dataset: ${source}`);
+                setError(`Saved to ${source}. It will be on the website after the site is next built and published.`);
                 return document;
             }
             const result = saveCase(reader, separate, checkpoint);
@@ -101,7 +101,7 @@ export function CaseActions({ localCases, embedMap = false, index, prose, reader
             return result.document;
         }
         catch(e) {
-            setError(localCases?`Not saved to the dataset: ${e instanceof Error?e.message:String(e)}`:"Not saved in this browser. Use “Share this case study” to save a file.");
+            setError(localCases?`Not saved to case-studies/: ${e instanceof Error?e.message:String(e)}`:"Not saved in this browser. Use “Share this case study” to save a file.");
             return null;
         }
     };
@@ -133,6 +133,6 @@ export function CaseActions({ localCases, embedMap = false, index, prose, reader
       </div>
     </details>
     {error && <p role="status">{error}</p>}
-    {localCases&&<p role="status">{localStatus} “Save revision” writes a JSON file to the project’s case-studies/ folder.</p>}
+    {localCases&&<p role="status">Local editor only (website visitors don’t see this message). {localStatus} “Save revision” writes a file to case-studies/, which is included the next time the site is built and published. Each file there is listed as its own case study, so keep only the revisions you want shown.</p>}
   </div>;
 }

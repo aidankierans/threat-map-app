@@ -82,7 +82,7 @@ export function CaseMenu({ active = false, listDrafts, onCreate, index, reader, 
                 listDrafts().then(v => { setDrafts(v); setError(""); }).catch(e => setError(String(e)));
         }}>
         <summary>Recover a draft from the project folder</summary>
-        <p>The local editor also copies your case study drafts to <code>.editor-drafts/cases</code> on this computer. Open one here if this browser has lost it.</p>
+        <p>Local editor only. It backs up your case study drafts to <code>.editor-drafts/cases</code> on this computer; these backups are not published. Open one here if this browser has lost it.</p>
         {drafts?.length === 0 && <p>No drafts have been copied there yet.</p>}
         {drafts?.map(d => <button key={d.identity.analysisId} onClick={() => { closeMenu(); onOpen(d); }}>{blurbText(d.content.title)}</button>)}
       </details>}

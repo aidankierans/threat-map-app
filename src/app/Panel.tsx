@@ -40,7 +40,7 @@ export function Panel({ graph, prose, selection, nav, onCanvas, selectable, onSe
       {story && <StoryPanel graph={graph} result={story} path={path} onPath={onPath} onSelect={onSelect} onSaveCase={onSaveCase}/>}
       {selection.length === 0 ? null : (<>
           {selection.length > 1 && (<p class="hint" style={{ marginBottom: 10 }}>
-              {selection.length} items selected — shift-click to add or remove one.
+              {selection.length} items selected — Shift-click or long-press one to add or remove it.
             </p>)}
           {selection.map((id) => {
                 const band = bandDetailOf(graph, id);
@@ -85,7 +85,7 @@ export function Panel({ graph, prose, selection, nav, onCanvas, selectable, onSe
                   {onSelectContents && (<button class="btn" disabled={!members.length} onClick={() => onSelectContents(members)}>
                       Select contents ({members.length})
                     </button>)}
-                  <p class="hint">Select contents selects members visible in the current view and matching the search. Shift-click the group to add or remove them from your selection.</p>
+                  <p class="hint">Select contents selects members visible in the current view and matching the search. Shift-click or long-press the group to add or remove them from your selection.</p>
                   <Evidence prose={prose} cites={doc?.cites}/>
                   {band.source && <SourceLink source={band.source}/>}
                 </section>);
