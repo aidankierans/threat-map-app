@@ -8,7 +8,7 @@ it('builds standalone cases with resolved nodes and sources', () => {
  const result=runBuild({write:false});
  expect(result.errors).toEqual([]);
  expect(result.index.nodes).toHaveLength(28);
- expect(Object.keys(result.references)).toEqual(['metr-huggingface-investigation','aisi-inc-2026-07-28-01','aisi-alignment-blog-2026-10-23','aisi-alignment-report-2026']);
+ expect(Object.keys(result.references)).toEqual(['metr-huggingface-investigation','aisi-inc-2026-07-28-01','aisi-alignment-blog-2026-10-23','aisi-alignment-report-2026','murray-quantitative-risk-modeling','katzke-scenario-planning','katzke-role-of-agency']);
  expect(result.index.caseStudies!.some(d=>d.identity.analysisId==='collective-intrusion')).toBe(true);
  const doc=parseCase(result.index.caseStudies!.find(d=>d.identity.analysisId==='collective-intrusion'),result.index);
  expect(caseReview(doc,result.index)).toEqual([]);
