@@ -1,7 +1,7 @@
 ---
 id: PAGE-about
 layer: page
-label: About this example
+label: About this project
 slug: about
 status: draft
 provenance: ai-drafted
@@ -9,8 +9,32 @@ cites:
   - metr-huggingface-investigation
 ---
 
-This standalone example models the Hugging Face incident described in the cited investigation. It preserves uncertainty and incomplete prerequisite groups; it is not a claim that every modeled connection was observed. [@metr-huggingface-investigation]
+This is a tool for mapping how an AI agent's access and actions could lead to harm. Laying out the evidence for each step helps us make sense of AI incidents that have already happened and anticipate risks in the near future. The threat map view exists to show how different paths connect, so you can see what a form of access could lead to and what an outcome depends on. The case study view exists to take you through one path a step at a time, with the support for each claim and the open questions.
 
-The nodes in this example come from a single incident and are meant as an illustration of how the threat modeling toolkit works. The toolkit can be used to build maps of other systems and incidents, with their own nodes, prerequisites, sources, and case studies.
+## Who it's for
 
-The source code for the toolkit and this example is on GitHub at [aidankierans/threat-map-app](https://github.com/aidankierans/threat-map-app).
+The tool is for people who need to reason about risks from AI agents and show others their reasoning. That includes safety and security researchers who study incidents and threats, and teams that build, test or deploy agents. It's also for anyone reviewing a risk argument who wants to check its assumptions and evidence.
+
+## Why we structure the map this way
+
+The structure comes partly from two established methods of risk analysis: fault tree analysis and event tree analysis.
+
+### Working backward, as in fault tree analysis
+
+A fault tree starts with an unwanted event and works backward to the combinations of causes that could produce it, joined by AND and OR gates. The map treats prerequisites the same way. You need everything within a group (AND), and each separate group is another route (OR). To ask how an outcome could happen, trace it back to the left.
+
+### Working forward, as in event tree analysis
+
+An event tree starts with an initiating event and follows what can happen next, through to a range of outcomes. You can read the map in that direction too. To ask what a form of access could lead to, follow it to the right.
+
+### Where the map differs
+
+A fault tree is built backward from one unwanted event, and an event tree forward from one initiating event. The map works in both directions, with many starting points and many outcomes. Event trees also usually branch on whether each safeguard works or fails, and the map doesn't model safeguards that way.
+
+The map also gives no probabilities. A path shows that a sequence is possible under its stated assumptions, but says nothing about how likely it is. Some prerequisite groups are marked incomplete, which means that meeting the listed conditions may not be enough for the next step to follow.
+
+## About this example
+
+The map included here illustrates the toolkit using a single incident, the Hugging Face intrusion described in METR's investigation. It keeps the uncertainty and the incomplete prerequisite groups, and not every connection in it was observed. [@metr-huggingface-investigation]
+
+You can use the toolkit to build maps of other systems and incidents, with their own nodes, prerequisites, sources and case studies. The source code for the toolkit and this example is on GitHub at [aidankierans/threat-map-app](https://github.com/aidankierans/threat-map-app).

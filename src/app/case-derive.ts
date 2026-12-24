@@ -78,8 +78,9 @@ export function defaultPresentation(graph: Graph, story: Story, captured: Analys
     add(`Outcome: ${graph.byId.get(story.destination)?.label ?? story.destination}`, [...pending(story.destination), ...story.steps.map(s => s.id).filter(id => !placed.has(id))]);
     return { steps };
 }
-export function deriveCaseStudy(graph: Graph, index: GraphIndex, selection: string[], mode: StoryMode): AnalysisDocument {
-    const result = traceStories(graph, selection, mode);
+export function deriveCaseStudy(graph: Graph, index: GraphIndex, selection: string[], mode: StoryMode, path?: Story): AnalysisDocument {
+    // A path the reader is looking at is kept as it stands rather than traced again.
+    const result = path ? { stories: [path], destinations: [path.destination], problems: [] } : traceStories(graph, selection, mode);
     if (!result.stories.length || result.problems.length)
         throw new Error(result.problems.join(" ") || "Select a premise and an outcome to make a case study.");
     const stories = result.stories.map(s => captureStory(graph, index, s));

@@ -1,11 +1,13 @@
 import profile from "@threat-map/data/profile.json";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { dismissWalkthroughInvitation } from "./walkthrough-state.js";
-import { guideArrow } from "./walkthrough-geometry.js";
+import { clampToBox, guideArrow, uncoverPoint } from "./walkthrough-geometry.js";
 import "../styles/walkthrough.css";
 export { shouldInviteWalkthrough, dismissWalkthroughInvitation, requestWalkthrough, WALKTHROUGH_REQUEST_EVENT } from "./walkthrough-state.js";
 export interface WalkthroughProps {
     open: boolean;
+    /** Each part of the site has its own tutorial. */
+    tour: "map" | "case";
     onExit: (completed: boolean) => void;
     onOpenMap: (phase: "entry" | "map") => void | Promise<void>;
     /** Records the app's state when a step begins; Back and Restart step restore it, undoing that step's actions. */
@@ -41,25 +43,25 @@ const COLUMN_TEXT: Record<string, string> = {
     event: "The outcomes the map is concerned with. Paths end here.",
 };
 const BASE_STEPS: Step[] = [
-    { chapter: "entry", target: "case-menu", title: "Open the case-study menu", body: "Case studies are available from this button on both the map and the case-study screen. Open the menu to choose an example.", action: "Select Case studies.", required: true },
+    { chapter: "entry", target: "case-menu", title: "Open the case-study menu", body: "Case studies have their own tab, which opens a menu of examples.", action: "Select the Case studies tab.", required: true },
     { chapter: "entry", target: `case-example-${profile.tutorialCase}`, title: "Choose the introductory example", body: "Choose the introductory example to follow a short sequence from an evaluation task to an external consequence. Your previous view and draft will be restored when you exit.", action: "Select the highlighted case study.", required: true },
-    { chapter: "case", target: "case-timeline", title: "Start with one case study", body: "This example follows a sequence through the map. Read its steps in order using the timeline." },
+    { chapter: "case", target: "case-timeline", title: "What a case study is", body: "A case study shows how the initial conditions of AI development can turn into threat outcomes. It follows one path through the map, told step by step on the timeline." },
     { chapter: "case", target: "case-next", title: "Move through the steps", body: "Next step advances through this example. The canvas highlights the selected step's nodes and connections, and the detail panel explains its claims.", action: "Select Next step to see the next part of this example." },
     { chapter: "case", target: "case-focus", title: "Find the current step on the map", body: "Focus current step keeps the selected step's nodes in view as you move between steps. Select it again to turn off automatic focusing.", action: "Select Focus current step.", required: true },
     { chapter: "case", target: "case-node", title: "Inspect a node on the canvas", body: "Select the highlighted node directly on the canvas to read its description, assumptions and sources. Its details open within this case study.", action: "Select the highlighted node.", required: true },
-    { chapter: "case", target: "case-back", title: "Read the details, then return", body: "The details panel describes this node and lists its sources. When you have finished reading, return to the current step.", action: "Select Back to step.", required: true },
-    { chapter: "case", target: "case-share", title: "Copy a link to this case", body: "Copy link opens a preview of the case-study link. The preview explains what the link includes." },
-    { chapter: "map", target: "map-canvas", title: "Move around the map", body: "Each box on the map is a node, and the lines show which nodes lead to which. Drag the background to move around, and scroll or pinch to zoom in and out.", action: "Try dragging the map or zooming in." },
+    { chapter: "case", target: "case-back", title: "Read the details, then return", body: "The details panel describes this node and lists its sources. When you have finished reading, select “Back to case study”.", required: true },
+    { chapter: "case", target: "case-share", title: "Share this case study", body: "“Share this case study” lists the ways to send this case to someone else, and says what each one includes. You don’t need to choose one now." },
+    { chapter: "map", target: "map-canvas", title: "Move around the map", body: "Each box on the map is a node or a group of related nodes, and the lines show what leads to what. Drag the background to move around, and scroll or pinch to zoom in and out.", action: "Try dragging the map or zooming in." },
     { chapter: "map", target: "map-fit", title: "Make the map fit your screen", body: "Fit adjusts the zoom and position to bring the whole visible map into view. Use it whenever you lose your place.", action: "Select Fit." },
     { chapter: "map", target: "map-column", paged: true, title: "Read the columns from left to right", body: "Each column holds one kind of node. Read from left to right: each column builds on the ones before it, so a path through the map tells a possible story from access to outcome." },
     { chapter: "map", target: "map-expand-group", title: "Expand a group", body: "Groups collect related nodes to keep the overview readable, and each group box says how many nodes it holds. Expand the highlighted group, or any group with a + button, to see its nodes. The − button collapses it again.", action: "Select a + button.", required: true },
-    { chapter: "map", target: "map-node", title: "Read a node and its connections", body: "Select a node to open its description and the paths connected to it in the details panel. With a keyboard, press Tab until a node on the map is focused, then press Enter.", action: "Select a node on the map." },
+    { chapter: "map", target: "map-node", title: "Read a node and its connections", body: "Select a node to read its description in the details panel. The map highlights the paths connected to it. With a keyboard, Tab to the map, move with the arrow keys and press Enter.", action: "Select a node on the map." },
     { chapter: "map", target: "map-filters", title: "Find tools for narrowing the map", body: "Filters control which parts of the map are shown. Open the toolbar to search, choose a saved view, or trace a path.", action: "Select Show filters.", required: true },
     { chapter: "map", target: "map-search", title: "Find a topic", body: "Search highlights the nodes whose names or descriptions match, and dims the rest. Group names work too, so a match inside a collapsed group highlights the group box. Clear the search to see the whole map again.", action: "Type a word from a node or group name that you can see on the map." },
     { chapter: "map", target: "map-story-start", selector: '#graph-canvas [data-walkthrough-layer="affordance"]', title: "Choose where a path starts", body: "A path starts with an affordance (something an agent can access or do) and ends with an outcome. You can trace one in three steps. First, select the highlighted affordance. Selecting a group box works too.", action: "Select the highlighted affordance.", required: true, done: () => selectedIn("affordance") },
-    { chapter: "map", target: "map-story-end", selector: '#graph-canvas [data-walkthrough-layer="event"]', title: "Add an outcome", body: "Next, add the highlighted outcome in the rightmost column to your selection, so both ends of the path are selected. Holding Shift adds to the selection instead of replacing it. With a keyboard, focus the outcome and press Shift+Enter.", action: "Hold Shift and select the highlighted outcome.", required: true, done: () => selectedIn("affordance") && selectedIn("event") },
-    { chapter: "map", target: "map-story", title: "Trace the path", body: "Story: all draws one path that runs through everything you selected, from the furthest left to the furthest right, and dims the rest of the map. Story: any instead draws a separate path for each selected node. Select the same button again to turn the story off.", action: "Select Story: all.", required: true, stay: true, done: () => !!document.querySelector('[data-walkthrough="map-story"][aria-pressed="true"]') },
-    { chapter: "map", target: "map-share", title: "Copy a link to your view", body: "Copy link creates a URL for the current selection, filters and column arrangement. Send that URL to let someone open the same map view." },
+    { chapter: "map", target: "map-story-end", selector: '#graph-canvas [data-walkthrough-layer="event"]', title: "Add an outcome", body: "Next, add the highlighted outcome in the rightmost column to your selection, so both ends of the path are selected. Holding Shift adds to the selection instead of replacing it. With a keyboard, use the arrow keys to reach the outcome and press Space.", action: "Hold Shift and select the highlighted outcome.", required: true, done: () => selectedIn("affordance") && selectedIn("event") },
+    { chapter: "map", target: "map-story", title: "Trace the path", body: "Trace path highlights a chain from what you selected on the left to the outcome on the right, dims the rest of the map, and lists the steps in the details panel. If there is more than one such path, you can step through them there, one at a time. Select Trace path again to turn it off.", action: "Select Trace path.", required: true, stay: true, done: () => !!document.querySelector('[data-walkthrough="map-story"][aria-pressed="true"]') },
+    { chapter: "map", target: "map-share", title: "Link to your view", body: "“Link to this view” gives a link that reopens the map the way you have it now, and explains what the link holds. Nothing is saved on the site." },
 ];
 const EDITOR_STEPS: Step[] = [
     { chapter: "map", target: "map-edit", title: "Edit your own copy of the map", body: "Editing lets you adapt the map to your own setting: add a risk it is missing, reword a description, or change what a node depends on. Your changes are saved only in this browser and are not sent to the site, so you can experiment freely.", action: "Select Edit map.", required: true },
@@ -74,14 +76,54 @@ interface Box {
 }
 const selectorOf = (step: Step) => step.selector ?? `[data-walkthrough="${step.target}"]`;
 const onScreen = (el: Element) => { const rect = el.getBoundingClientRect(); return rect.right > 0 && rect.bottom > 0 && rect.left < window.innerWidth && rect.top < window.innerHeight; };
-/** Whether something other than this walkthrough sits over the middle of an element. */
-function obstructed(el: Element): boolean {
+/** What sits over the middle of an element, other than this walkthrough. */
+function covering(el: Element): Element | null {
     if (!document.elementsFromPoint)
-        return false;
+        return null;
     const rect = el.getBoundingClientRect();
     const x = Math.max(1, Math.min(rect.left + rect.width / 2, window.innerWidth - 1)), y = Math.max(1, Math.min(rect.top + rect.height / 2, window.innerHeight - 1));
     const hit = document.elementsFromPoint(x, y).find(element => !element.closest(".walkthrough-layer"));
-    return !!hit && !el.contains(hit) && !hit.contains(el);
+    return hit && !el.contains(hit) && !hit.contains(el) ? hit : null;
+}
+const obstructed = (el: Element) => !!covering(el);
+/** The whole of whatever `hit` belongs to that does not also hold `el`: a panel, menu or bar. */
+function coverOf(hit: Element, el: Element): Element {
+    let cover = hit;
+    while (cover.parentElement && !cover.parentElement.contains(el))
+        cover = cover.parentElement;
+    return cover;
+}
+/** Where to point when an element is out of sight: the edge it has to come out from behind. */
+function revealTip(el: Element): { x: number; y: number } | null {
+    const hit = covering(el);
+    if (!hit)
+        return null;
+    const viewport = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+    const rect = el.getBoundingClientRect();
+    const middle = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    // Has it been scrolled or dragged out of the area that shows it, or of the window?
+    let area = viewport as { left: number; top: number; width: number; height: number };
+    let scrolls = false;
+    const outside = (box: typeof area) => middle.x < box.left || middle.x > box.left + box.width || middle.y < box.top || middle.y > box.top + box.height;
+    for (let at = el.parentElement; at && at !== document.body && at !== document.documentElement; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        if (at.tagName.toLowerCase() !== "svg" && !/auto|scroll|hidden|clip/.test(`${style.overflowX} ${style.overflowY}`))
+            continue;
+        scrolls ||= !el.closest("svg") && /auto|scroll/.test(style.overflowY) && at.scrollHeight > at.clientHeight;
+        if (outside(at.getBoundingClientRect())) {
+            area = at.getBoundingClientRect();
+            break;
+        }
+    }
+    if (!outside(area) && !outside(viewport))
+        return uncoverPoint(middle, coverOf(hit, el).getBoundingClientRect(), viewport, scrolls ? "y" : undefined);
+    const edge = clampToBox(middle, area, viewport);
+    // Something laid over that edge, such as the timeline over the map, hides more: point at its inner side.
+    const over = document.elementsFromPoint(edge.x, edge.y).find(element => !element.closest(".walkthrough-layer"));
+    if (!over || over.contains(el) || el.contains(over) || over.closest("svg") === el.closest("svg") && el.closest("svg"))
+        return edge;
+    const sideways = Math.abs(edge.x - middle.x) > Math.abs(edge.y - middle.y);
+    return uncoverPoint(edge, coverOf(over, el).getBoundingClientRect(), viewport, sideways ? "x" : "y");
 }
 function anchorsFor(step: Step): Element[] {
     return [...document.querySelectorAll(selectorOf(step))].filter(el => {
@@ -107,13 +149,12 @@ const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(n
 export function Walkthrough(props: WalkthroughProps) {
     return props.open ? <ActiveWalkthrough {...props}/> : null;
 }
-function ActiveWalkthrough({ onExit, onOpenMap, capture, restore, mapEditing = false }: WalkthroughProps) {
-    const [steps] = useState(() => mapEditing ? [...BASE_STEPS, ...EDITOR_STEPS] : BASE_STEPS);
+function ActiveWalkthrough({ tour, onExit, onOpenMap, capture, restore, mapEditing = false }: WalkthroughProps) {
+    const [steps] = useState(() => [...BASE_STEPS, ...(mapEditing ? EDITOR_STEPS : [])].filter(item => (item.chapter === "map") === (tour === "map")));
     const [started, setStarted] = useState(false);
     const [index, setIndex] = useState(0);
     const [page, setPage] = useState(0);
     const [pages, setPages] = useState<{ count: number; layer: string; label: string } | null>(null);
-    const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [retry, setRetry] = useState(0);
     const [acted, setActed] = useState(false);
@@ -121,6 +162,10 @@ function ActiveWalkthrough({ onExit, onOpenMap, capture, restore, mapEditing = f
     const [dim, setDim] = useState(true);
     const [box, setBox] = useState<Box | null>(null);
     const [blocked, setBlocked] = useState(false);
+    const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
+    // The part of the walkthrough whose screen has been opened; nothing is measured until it matches the step.
+    const [opened, setOpened] = useState<Step["chapter"] | null>(null);
+    const [scrollable, setScrollable] = useState(false);
     const [viewport, setViewport] = useState({ width: window.innerWidth, height: window.innerHeight });
     const [cardHeight, setCardHeight] = useState(310);
     // Where the reader dragged the guide; it stays there for the following steps.
@@ -134,6 +179,7 @@ function ActiveWalkthrough({ onExit, onOpenMap, capture, restore, mapEditing = f
     // A step's starting state is recorded once its control is on screen, so loading has finished.
     const arrival = useRef({ index: -1, recorded: false });
     const step = steps[index];
+    const loading = started && opened !== step.chapter;
     const exit = (completed: boolean) => {
         dismissWalkthroughInvitation(completed);
         callbacks.current.onExit(completed);
@@ -163,16 +209,19 @@ function ActiveWalkthrough({ onExit, onOpenMap, capture, restore, mapEditing = f
         };
     }, []);
     useEffect(() => {
-        if (!started || step.chapter === "case")
+        if (!started)
             return;
+        if (step.chapter === "case") {
+            setOpened("case");
+            return;
+        }
         let live = true;
-        setLoading(true);
         setError("");
         Promise.resolve().then(() => callbacks.current.onOpenMap(step.chapter as "entry" | "map"))
             .catch(() => { if (live)
             setError("This part of the walkthrough could not be opened. Retry, continue to the next part, or exit."); })
             .finally(() => { if (live)
-            setLoading(false); });
+            setOpened(step.chapter); });
         return () => { live = false; };
     }, [started, step.chapter, retry]);
     useLayoutEffect(() => {
@@ -233,7 +282,11 @@ function ActiveWalkthrough({ onExit, onOpenMap, capture, restore, mapEditing = f
             const rect = target?.getBoundingClientRect();
             const next = rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
             setBox(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);
-            setBlocked(!!target && step.target !== "map-canvas" && obstructed(target));
+            // The map canvas fills the screen, so the guide or a menu over part of it does not get in the way.
+            const hidden = target && step.target !== "map-canvas" ? revealTip(target) : null;
+            setBlocked(!!hidden);
+            setTip(old => JSON.stringify(old) === JSON.stringify(hidden) ? old : hidden);
+            setScrollable(!!card.current && card.current.scrollHeight > card.current.clientHeight);
             setViewport(old => old.width === window.innerWidth && old.height === window.innerHeight ? old : { width: window.innerWidth, height: window.innerHeight });
             const height = card.current?.getBoundingClientRect().height;
             if (height)
@@ -284,23 +337,27 @@ function ActiveWalkthrough({ onExit, onOpenMap, capture, restore, mapEditing = f
     const autoTop = !started ? clamp((viewport.height - cardHeight) / 2, 12, viewport.height - cardHeight - 12) : mobile ? mobileTop : clamp(box?.top ?? 80, 12, viewport.height - cardHeight - 12);
     const left = moved ? clamp(moved.left, 0, viewport.width - width) : autoLeft;
     const top = moved ? clamp(moved.top, 0, viewport.height - 48) : autoTop;
-    const targetX = box ? clamp(box.left + box.width / 2, 8, viewport.width - 8) : 0;
-    const targetY = box ? clamp(box.top + box.height / 2, 8, viewport.height - 8) : 0;
-    const covered = targetX >= left && targetX <= left + width && targetY >= top && targetY <= top + cardHeight;
-    const arrow = box && guideArrow({ left, top, width, height: cardHeight }, box);
+    const aim = blocked && tip ? { left: tip.x, top: tip.y, width: 0, height: 0 } : box;
+    const targetX = aim ? clamp(aim.left + aim.width / 2, 8, viewport.width - 8) : 0;
+    const targetY = aim ? clamp(aim.top + aim.height / 2, 8, viewport.height - 8) : 0;
+    const covered = step.target !== "map-canvas" && targetX >= left && targetX <= left + width && targetY >= top && targetY <= top + cardHeight;
+    const arrow = aim && guideArrow({ left, top, width, height: cardHeight }, aim, blocked ? 0 : 6);
     const chapterSteps = steps.filter(item => item.chapter === step.chapter);
     const chapterIndex = chapterSteps.indexOf(step) + 1;
     const ring = box && { x: box.left - 5, y: box.top - 5, width: box.width + 10, height: box.height + 10 };
     return <div class="walkthrough-layer" data-testid="walkthrough">
     <svg class="walkthrough-guide" width={viewport.width} height={viewport.height} aria-hidden="true">
       <defs><marker id="walkthrough-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
-      {dim && <path class="walkthrough-shade" fill-rule="evenodd" d={`M0 0H${viewport.width}V${viewport.height}H0Z${box ? ` M${Math.max(0, box.left - 6)} ${Math.max(0, box.top - 6)}H${Math.min(viewport.width, box.left + box.width + 6)}V${Math.min(viewport.height, box.top + box.height + 6)}H${Math.max(0, box.left - 6)}Z` : ""}`}/>}
-      {started && ring && step.target !== "map-canvas" && <rect class="walkthrough-ring" {...ring} rx={8}/>}
+      {dim && !blocked && <path class="walkthrough-shade" fill-rule="evenodd" d={`M0 0H${viewport.width}V${viewport.height}H0Z${box ? ` M${Math.max(0, box.left - 6)} ${Math.max(0, box.top - 6)}H${Math.min(viewport.width, box.left + box.width + 6)}V${Math.min(viewport.height, box.top + box.height + 6)}H${Math.max(0, box.left - 6)}Z` : ""}`}/>}
+      {started && ring && !blocked && step.target !== "map-canvas" && <rect class="walkthrough-ring" {...ring} rx={8}/>}
       {started && arrow && !covered && <line class="walkthrough-arrow" {...arrow} marker-end="url(#walkthrough-arrow)"/>}
     </svg>
-    <div class="walkthrough-card" ref={card} style={{ left, top, width }} role="dialog" aria-modal="false" aria-labelledby="walkthrough-title" tabIndex={-1} onPointerDown={event => event.stopPropagation()}>
-      <div class="walkthrough-heading" onPointerDown={event => {
-            if (event.button !== 0 || (event.target as Element).closest("button"))
+    <div class={`walkthrough-card${scrollable ? " scrollable" : ""}`} ref={card} style={{ left, top, width }} role="dialog" aria-modal="false" aria-labelledby="walkthrough-title" tabIndex={-1} onPointerDown={event => {
+            event.stopPropagation();
+            // Anywhere that is not a control drags the guide; a press on its scrollbar scrolls it instead.
+            if (event.button !== 0 || (event.target as Element).closest("button, input, label, a"))
+                return;
+            if (scrollable && event.target === card.current && event.offsetX >= card.current!.clientWidth)
                 return;
             const rect = card.current!.getBoundingClientRect();
             dragging.current = { dx: event.clientX - rect.left, dy: event.clientY - rect.top, id: event.pointerId };
@@ -308,12 +365,12 @@ function ActiveWalkthrough({ onExit, onOpenMap, capture, restore, mapEditing = f
             event.preventDefault();
         }} onPointerMove={event => { const drag = dragging.current; if (drag?.id === event.pointerId)
             setMoved({ left: event.clientX - drag.dx, top: event.clientY - drag.dy }); }} onPointerUp={() => { dragging.current = null; }} onPointerCancel={() => { dragging.current = null; }}>
+      <div class="walkthrough-heading">
         <span><span class="walkthrough-grip" aria-hidden="true" title="Drag to move this guide">⠿</span> {started ? `${step.chapter === "entry" ? "Getting started" : step.chapter === "case" ? "Case study" : "Map"} · ${chapterIndex} of ${chapterSteps.length}` : "Welcome"}</span>
         <button class="walkthrough-exit" onClick={() => document.querySelector<HTMLButtonElement>('[data-walkthrough="theme-toggle"]')?.click()} aria-label="Change color theme">Light / dark</button><button class="walkthrough-exit" onClick={() => exit(false)} aria-label="Exit walkthrough">Exit</button>
       </div>
-      <h2 id="walkthrough-title">{started ? step.title : "Follow one case, then explore the map"}</h2>
-      <p>{started ? step.body : "This map explores how an AI agent's access could lead to harmful actions and outcomes. A short guided example introduces the case-study tools, then shows how to explore the wider map."}</p>
-      {!started && <p>You will open the case yourself. The whole page stays usable while this guide is open, and you can drag the guide by its top bar. If the page stops matching a step, Restart step puts it back. Exit restores your previous view.</p>}
+      <h2 id="walkthrough-title">{started ? step.title : "About this tutorial"}</h2>
+      <p>{started ? step.body : `This tutorial shows how to ${tour === "map" ? "interact with the threat map" : "follow and share a case study"}. Some steps will require you to interact with the page before you continue.`}</p>
       {started && step.paged && pages && pages.count > 0 && <div class="walkthrough-pager">
         <p><strong>{pages.label}</strong> · column {Math.min(page, pages.count - 1) + 1} of {pages.count}{COLUMN_TEXT[pages.layer] ? <><br/>{COLUMN_TEXT[pages.layer]}</> : null}</p>
         <div class="walkthrough-pager-buttons">
@@ -325,8 +382,8 @@ function ActiveWalkthrough({ onExit, onOpenMap, capture, restore, mapEditing = f
         {loading ? <p>Preparing the map…</p> : error ? <p>{error} <button onClick={() => setRetry(n => n + 1)}>Retry</button></p> : <>
           {step.action && <p>{(step.done ? complete : acted) ? "Done. Continue when you are ready." : step.action}</p>}
           {!box && <p>The highlighted control is not on screen. It may still be loading, or the page may have changed. Restart step puts the page back the way this step expects.</p>}
-          {box && blocked && <p>Something is covering the highlighted control. Close the panel or form over it, move the map, or select Restart step.</p>}
-          {box && !blocked && covered && <p>The highlighted control is behind this guide. Drag the guide by its top bar to move it.</p>}
+          {box && blocked && <p>Something is covering the highlighted control. Scroll or move the page elements to make it visible again, or select “Restart step”.</p>}
+          {box && !blocked && covered && <p>The highlighted control is behind this guide. Drag the guide to move it.</p>}
         </>}
       </div>}
       <div class="walkthrough-options">
@@ -334,9 +391,8 @@ function ActiveWalkthrough({ onExit, onOpenMap, capture, restore, mapEditing = f
         {started && <button class="walkthrough-restart" disabled={loading} onClick={() => rewind(index)} title="Put the page back the way it was when this step began">Restart step</button>}
       </div>
       <div class="walkthrough-buttons">
-        {started ? <><button disabled={index === 0 || loading} onClick={() => rewind(index - 1)}>Back</button><button disabled={loading || (!!step.required && !(step.stay && complete))} onClick={() => index === steps.length - 1 ? exit(true) : setIndex(n => n + 1)}>{index === steps.length - 1 ? "Finish" : "Next"}</button></> : <button onClick={() => { dismissWalkthroughInvitation(); setStarted(true); }}>Start guided example</button>}
+        {started ? <><button disabled={index === 0 || loading} onClick={() => rewind(index - 1)}>Back</button><button disabled={loading || (!!step.required && !(step.stay && complete))} onClick={() => index === steps.length - 1 ? exit(true) : setIndex(n => n + 1)}>{index === steps.length - 1 ? "Finish" : "Next"}</button></> : <button onClick={() => { dismissWalkthroughInvitation(); setStarted(true); }}>Start tutorial</button>}
       </div>
-      {started && step.chapter === "case" && <button class="walkthrough-skip" disabled={loading} onClick={() => setIndex(steps.findIndex(item => item.chapter === "map"))}>Skip to map tools</button>}
     </div>
   </div>;
 }

@@ -11,8 +11,9 @@ interface Props {
     pick: string | null;
     onPick: (step: string | null, actor?: string) => void;
     derived?: PresentationStep[];
+    labelFor?: (node: string) => string;
 }
-export function Timeline({ document: doc, active, editing, onStep, dispatch, pick, onPick, derived = [] }: Props) {
+export function Timeline({ document: doc, active, editing, onStep, dispatch, pick, onPick, derived = [], labelFor = node => node }: Props) {
     const steps = doc.content.presentation.steps;
     const warnings = tourWarnings(doc);
     useEffect(() => { globalThis.document.getElementById(`case-card-${steps[active]?.id}`)?.scrollIntoView?.({ block: "nearest" }); }, [active, steps]);
@@ -33,7 +34,7 @@ export function Timeline({ document: doc, active, editing, onStep, dispatch, pic
           {derived.find(s => s.id === step.id) && <button onClick={() => dispatch({ type: "revert", step: step.id, derived: derived.find(s => s.id === step.id)! })}>Revert to derived</button>}
         </div>
         {step.kind === "moment" && <button aria-pressed={pick === step.id} onClick={() => onPick(pick === step.id ? null : step.id)}>Pick on canvas</button>}
-        {step.occurrences.map(r => { const o = doc.content.stories.find(s => s.id === r.story)?.occurrences.find(o => o.id === r.occurrence); return <div class="case-assigned">{o?.node}<button aria-label={`Remove ${o?.node} from step`} onClick={() => dispatch({ type: "assign", step: step.id, ref: r, remove: true })}>Remove</button></div>; })}
+        {step.occurrences.map(r => { const o = doc.content.stories.find(s => s.id === r.story)?.occurrences.find(o => o.id === r.occurrence); const name = o ? labelFor(o.node) : "Unknown claim"; return <div class="case-assigned">{name}<button aria-label={`Remove ${name} from step`} onClick={() => dispatch({ type: "assign", step: step.id, ref: r, remove: true })}>Remove</button></div>; })}
         <details><summary>Actor positions</summary>{doc.content.actors.map(a => <div><span>{a.label}</span><button onClick={() => onPick(step.id, a.id)}>Place on canvas</button><small>{step.actors.some(p => p.actor === a.id) ? "Placed here" : "Carries previous position"}</small></div>)}</details>
         <div class="case-insert"><button onClick={() => insert(i, "moment")}>Add moment after</button><button onClick={() => insert(i, "caption")}>Add note after</button></div>
       </div>}

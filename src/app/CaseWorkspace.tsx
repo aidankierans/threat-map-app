@@ -18,7 +18,6 @@ import { edgeId } from "../edge-id.js";
 import { gateId } from "../gate-id.js";
 import { resolveRequirement } from "./case-codec.js";
 interface Props {
-    toolbarStart?: ComponentChildren;
     actions?: ComponentChildren;
     index: GraphIndex;
     prose: ProseBundle | null;
@@ -38,7 +37,7 @@ export interface CaseUi {
     choices: string[];
     timeline: boolean;
 }
-export function CaseWorkspace({ toolbarStart, actions, index: hostIndex, prose: hostProse, reader, dispatch, step: requested, onStep: advance, onLeave, saved, ui, onUi }: Props) {
+export function CaseWorkspace({ actions, index: hostIndex, prose: hostProse, reader, dispatch, step: requested, onStep: advance, onLeave, saved, ui, onUi }: Props) {
     const doc = useMemo(() => draftDocument(reader), [reader]);
     const index = useMemo(() => doc.embeddedMap ? portableIndex(doc.embeddedMap, doc.map) : hostIndex, [doc.embeddedMap, doc.map, hostIndex]);
     const prose = useMemo(() => doc.embeddedMap ? portableProse(doc.embeddedMap, index) : hostProse, [doc.embeddedMap, index, hostProse]);
@@ -242,10 +241,10 @@ export function CaseWorkspace({ toolbarStart, actions, index: hostIndex, prose: 
         }
     };
     return <div class="case-workspace">{doc.embeddedMap && <p role="status">Portable case: using the included map data. Your main map is unchanged.</p>}
-    <div class="case-toolbar">{toolbarStart}<button data-walkthrough="case-leave" onClick={onLeave}>Leave case study</button><button aria-pressed={editing} onClick={() => { setEditing(!editing); setPick(null); }}>{editing ? "Exit editing mode" : "Enter editing mode"}</button>
+    <div class="case-toolbar"><button data-walkthrough="case-leave" onClick={onLeave}>Leave case study</button><button aria-pressed={editing} onClick={() => { setEditing(!editing); setPick(null); }}>{editing ? "Exit editing mode" : "Enter editing mode"}</button>
       <button aria-expanded={timelineVisible} aria-controls="case-timeline" onClick={() => setTimelineVisible(!timelineVisible)}>{timelineVisible ? "Hide timeline" : "Show timeline"}</button>
       {editing && <><button disabled={!reader.undo.length} onClick={() => dispatch({ type: "undo" })}>Undo</button><button disabled={!reader.redo.length} onClick={() => dispatch({ type: "redo" })}>Redo</button></>}
-      <span role="status">{saved ? "Draft saved in this browser" : "Not saved in this browser — use Export file to keep your work"}</span>
+      <span role="status">{saved ? "Draft saved in this browser" : "Not saved in this browser — use “Share this case study” to save a file"}</span>
       {actions}
     </div>
     {editing && actorsVisible && <section id="case-actors" class="case-details" aria-label="Actors">
@@ -276,7 +275,7 @@ export function CaseWorkspace({ toolbarStart, actions, index: hostIndex, prose: 
         <span aria-live="polite" style={{ width: `${10 + 2 * String(lastStep + 1).length}ch` }}>Step {step + 1} of {lastStep + 1}</span>
         <button data-walkthrough="case-focus" aria-pressed={focusCurrentStep} disabled={!focusCurrentStep && !tour.current.size} onClick={focusStep}>Focus current step</button>
       </div>
-      {timelineVisible && <Timeline document={doc} active={step} editing={editing} onStep={onStep} dispatch={dispatch} pick={pick?.step ?? null} onPick={(step, actor) => { setInspect(null); setPick(step ? { step, actor } : null); }} derived={derived}/>}
+      {timelineVisible && <Timeline document={doc} active={step} editing={editing} onStep={onStep} dispatch={dispatch} pick={pick?.step ?? null} onPick={(step, actor) => { setInspect(null); setPick(step ? { step, actor } : null); }} derived={derived} labelFor={id => graph.byId.get(id)?.label ?? id}/>}
       <GraphCanvas graph={canvas} visible={canvas.drawn} hits={new Set()} held={new Set()} selection={inspect ? [canvas.fold?.of.get(inspect) ?? inspect] : []} focusTarget={focusTarget} nodePresentation={nodePresentation} onSelect={picked} onClear={() => { setInspect(null); setFocusTarget(null); }} onHover={setHover} partialGates tour={canvasTour} onToggleFold={toggleGroup}/>
       <CasePanel hidden={!!detail || detailChoices.length > 0} document={doc} graph={graph} prose={prose} active={step} editing={editing} limit={limit} onLimit={setLimit} onStep={onStep} dispatch={dispatch} onSelect={showOnMap} onViewDetails={openDetails}/>
       {detail && <CaseNodeDetails key={detail} id={detail} graph={graph} prose={prose} onCanvas={view.drawn} onBack={closeDetails}/>}

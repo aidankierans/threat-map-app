@@ -37,13 +37,18 @@ async function reach(heading: string) {
         expect(root.querySelector('.walkthrough-target')).toBeTruthy();
     }, { timeout: 4000 });
 }
-it('undoes each step when going back, including leaving the map for the case study', async () => {
+/** Starts a tutorial from the splash, as a first-time visitor does. */
+async function begin(choice: string) {
+    localStorage.clear();
     root = document.createElement('div');
     document.body.append(root);
     await act(async () => render(<App/>, root));
-    await click([...root.querySelectorAll('header button')].find(b => b.textContent === 'Tutorial')!);
+    await click([...root.querySelectorAll('.welcome-choices button')].find(b => b.querySelector('strong')!.textContent === choice)!);
     await vi.waitFor(() => expect(root.querySelector('.walkthrough-card')).toBeTruthy());
-    await click(cardButton('Start guided example'));
+    await click(cardButton('Start tutorial'));
+}
+it('undoes each step of the case study tutorial when going back', async () => {
+    await begin('Case study tutorial');
     await reach('Open the case-study menu');
     const menu = () => root.querySelector<HTMLDetailsElement>('details.case-menu');
     await click(target('case-menu'));
@@ -57,14 +62,14 @@ it('undoes each step when going back, including leaving the map for the case stu
     await reach('Choose the introductory example');
     await vi.waitFor(() => expect(target('case-example-collective-intrusion')).toBeTruthy());
     await click(target('case-example-collective-intrusion'));
-    await reach('Start with one case study');
+    await reach('What a case study is');
     // Back leaves the case for the map with the menu open, where the example can be chosen again.
     await click(cardButton('Back'));
     await reach('Choose the introductory example');
     await vi.waitFor(() => expect(root.querySelector('.case-workspace')).toBeNull());
     await vi.waitFor(() => expect(menu()?.open).toBe(true));
     await click(target('case-example-collective-intrusion'));
-    await reach('Start with one case study');
+    await reach('What a case study is');
     await click(cardButton('Next'));
     await reach('Move through the steps');
     const stepLabel = () => root.querySelector('[aria-live="polite"]')?.textContent;
@@ -97,20 +102,35 @@ it('undoes each step when going back, including leaving the map for the case stu
     await enter(target('case-node'));
     await reach('Read the details, then return');
     await click(target('case-back'));
-    await reach('Copy a link to this case');
-    await click(cardButton('Next'));
-    await reach('Move around the map');
-    await vi.waitFor(() => expect(root.querySelector('.case-workspace')).toBeNull());
-    // Back from the map returns to the case study, not just to its tutorial text.
-    await click(cardButton('Back'));
-    await reach('Copy a link to this case');
-    await vi.waitFor(() => expect(root.querySelector('.case-workspace')).toBeTruthy());
-    await click(cardButton('Next'));
+    await reach('Share this case study');
+    await click(cardButton('Finish'));
+    await vi.waitFor(() => expect(root.querySelector('.walkthrough-card')).toBeNull());
+}, 30000);
+it('keeps the map tutorial on the map, even when started from a case study', async () => {
+    await begin('Case study tutorial');
+    await reach('Open the case-study menu');
+    await click(target('case-menu'));
+    await reach('Choose the introductory example');
+    await click(target('case-example-collective-intrusion'));
+    await reach('What a case study is');
+    await click(cardButton('Exit'));
+    await vi.waitFor(() => expect(root.querySelector('.walkthrough-card')).toBeNull());
+    window.localStorage.clear();
+    await act(async () => render(null, root));
+    await begin('Threat map tutorial');
     await reach('Move around the map');
     await click(cardButton('Next'));
     await reach('Make the map fit your screen');
     await click(cardButton('Next'));
     await reach('Read the columns from left to right');
+    // Going back to the first map step stays on the map, not the case study that preceded it.
+    await click(cardButton('Back'));
+    await reach('Make the map fit your screen');
+    await click(cardButton('Back'));
+    await reach('Move around the map');
+    expect(root.querySelector('.case-workspace')).toBeNull();
+    for (const heading of ['Make the map fit your screen', 'Read the columns from left to right'])
+        await click(cardButton('Next')).then(() => reach(heading));
     // The column pager moves the highlight from one column header to the next.
     const pager = () => card().querySelector('.walkthrough-pager')?.textContent ?? '';
     await vi.waitFor(() => expect(pager()).toContain('column 1 of'));
@@ -153,6 +173,9 @@ it('undoes each step when going back, including leaving the map for the case stu
     await vi.waitFor(() => expect(target('map-filters').getAttribute('aria-expanded')).toBe('true'));
     await click(cardButton('Next'));
     await reach('Choose where a path starts');
+    // SVG attribute names are case-sensitive; anything but `tabindex` leaves a box unreachable by keyboard.
+    for (const box of root.querySelectorAll('#graph-canvas .node'))
+        expect(box.getAttributeNames()).toContain('tabindex');
     const inLayer = (layer: string) => root.querySelector(`#graph-canvas [data-walkthrough-layer="${layer}"]`)!;
     await enter(inLayer('affordance'));
     await reach('Add an outcome');
@@ -161,7 +184,7 @@ it('undoes each step when going back, including leaving the map for the case stu
     expect(cardButton('Next').disabled).toBe(true);
     await click(target('map-story'));
     await vi.waitFor(() => expect(cardButton('Next').disabled).toBe(false));
-    for (const heading of ['Copy a link to your view', 'Edit your own copy of the map'])
+    for (const heading of ['Link to your view', 'Edit your own copy of the map'])
         await click(cardButton('Next')).then(() => reach(heading));
     await click(target('map-edit'));
     await reach('Add nodes and groups');

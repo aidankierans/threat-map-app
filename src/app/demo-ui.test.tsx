@@ -24,7 +24,7 @@ it('opens the incident case locally without requesting hosting services',async()
  await act(async()=>{(root.querySelector('[data-walkthrough="case-example-collective-intrusion"]') as HTMLButtonElement).click();});
  await vi.waitFor(()=>expect(root.querySelector('.case-workspace')).toBeTruthy());
  expect(root.textContent).not.toContain('Shared map revisions could not be loaded');
- await vi.waitFor(()=>expect(root.textContent).toContain('Export file'));
+ await vi.waitFor(()=>expect(root.textContent).toContain('Share this case study'));
  expect(requests.every(url=>url.includes('data/')||url.includes('__editor/token'))).toBe(true);
 });
 it('shows the incident conditions as one group, without a second group of the same name around it',async()=>{

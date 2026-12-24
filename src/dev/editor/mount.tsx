@@ -31,11 +31,12 @@ export function create({ request, index, local = false }: {
     });
     return {
         ...(local ? {} : { localCases: {
+            drafts:async ()=>(await localRequest(ctx,'case-drafts')).drafts,
             save:async (doc:Parameters<NonNullable<DevTools['localCases']>['save']>[0])=>(await localRequest(ctx,'case',doc)).source,
             draft:async (doc:Parameters<NonNullable<DevTools['localCases']>['draft']>[0])=>(await localRequest(ctx,'case-draft',doc)).source,
         } }),
         setIndex: (next) => { ctx.index = next; ctx.completions = undefined; },
-        DatasetTools:props=><DatasetTools {...props} ctx={ctx}/>,
+        DatasetTools:()=><DatasetTools ctx={ctx}/>,
         prose: (site) => <BodyEditor site={site} ctx={ctx}/>,
         RelationAdder: (props) => <RelationAdder {...props} ctx={ctx}/>,
         EdgeRemover: (props) => <EdgeRemover {...props} ctx={ctx}/>,

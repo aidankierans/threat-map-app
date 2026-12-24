@@ -27,15 +27,17 @@ interface Props {
     editable?: EditableProse;
     devtools?: DevTools;
     story?: StoryResult | null;
+    path?: number;
+    onPath?: (path: number) => void;
 }
-export function Panel({ graph, prose, selection, nav, onCanvas, selectable, onSelectContents, onSelect, onClose, folded, onToggleFold, editable, devtools, story, onSaveCase, }: Props) {
+export function Panel({ graph, prose, selection, nav, onCanvas, selectable, onSelectContents, onSelect, onClose, folded, onToggleFold, editable, devtools, story, path, onPath, onSaveCase, }: Props) {
     return (<aside>
       <DocHistoryButtons graph={graph} nav={nav}/>
       
       <button class="closex" onClick={onClose} title="Close the detail panel" aria-label="Close the detail panel">
         ✕
       </button>
-      {story && <StoryPanel graph={graph} result={story} onSelect={onSelect} onSaveCase={onSaveCase}/>}
+      {story && <StoryPanel graph={graph} result={story} path={path} onPath={onPath} onSelect={onSelect} onSaveCase={onSaveCase}/>}
       {selection.length === 0 ? (story ? null : <Intro graph={graph}/>) : (<>
           {selection.length > 1 && (<p class="hint" style={{ marginBottom: 10 }}>
               {selection.length} items selected — shift-click to add or remove one.
@@ -434,17 +436,16 @@ function Intro({ graph }: {
         A declared gap means the map does not establish the full requirement.
       </p>
       <p>
-        Select a node or connection to read its details. The Tutorial button at the top{" "}
-        guides you through a case study and the map's tools.
+        Select a node or connection to read its details. With a keyboard, Tab to the map, move with the
+        arrow keys, press Enter to open a node and Space to add it to your selection.
       </p>
       
       <p>
-        <strong>Map overview</strong> shows the broad range of pathways. Use <strong>Show context</strong>
-        {" "}to reveal components and stages. Open a group to see its members, or choose
-        <strong> Case studies</strong> to follow one example.
+        Use <strong>{"Show context"}</strong> to reveal components and stages. Open a group to see its members,
+        or choose <strong>Case studies</strong> to follow one example.
       </p>
       <p>
-        {s.nodes} nodes · {s.edges} connections · {s.references} sources.
+        {s.nodes} nodes · {s.edges} connections · {s.references} {s.references === 1 ? "source" : "sources"}.
       </p>
       <p class="hint">
         Drag to pan, scroll or use the +/− buttons to zoom. Click the background, or press Escape,
