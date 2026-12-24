@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, relative, resolve, sep } from 'node:path';
+import { dirname, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { stringify } from 'yaml';
-import { ROOT, layerDirs } from '../build/config.js';
+import { ROOT, layerDirs, projectPath } from '../build/config.js';
 import { SCHEMAS, type LayerName } from '../build/schema.js';
 import { deriveGraph } from '../build/derive.js';
 import { validate } from '../build/validate.js';
@@ -75,7 +75,7 @@ export function planCreation(input: unknown, current: BuildResult): Array<{
     const meta = SCHEMAS[layer].strict().parse(request.meta) as Record<string, any>;
     if (current.docs.some(d => d.meta.id === meta.id))
         throw Error('That ID already exists. Choose a different ID.');
-    const source = relative(ROOT, localPath(ROOT, `${layerDirs[layer]}/${meta.id}.md`));
+    const source = projectPath(localPath(ROOT, `${layerDirs[layer]}/${meta.id}.md`));
     const changes = new Map<string, LoadedDoc>();
     changes.set(meta.id, { meta, body: request.body, source });
     const memberLayer = groupLayers[layer];

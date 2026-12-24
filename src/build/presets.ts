@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
-import { ROOT } from "./config.js";
+import { join, resolve } from "node:path";
+import { ROOT, projectPath } from "./config.js";
 import { SAVED_FILTER_KIND, type FilterPreset, type GraphIndex } from "../types.js";
 const PRESET_DIR = "filters";
 export interface PresetResult {
@@ -15,7 +15,7 @@ export function loadPresets(): PresetResult {
         .filter((f) => f.endsWith(".json"))
         .sort()
         .map((f) => ({
-        source: relative(ROOT, join(abs, f)),
+        source: projectPath(join(abs, f)),
         text: readFileSync(join(abs, f), "utf8"),
     })));
 }

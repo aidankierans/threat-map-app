@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { LayerConfig, LayerName, LayerRole, Taxonomies } from "../types.js";
 export const ROOT = resolve(process.env.THREAT_MAP_ROOT ?? process.cwd());
+/** A file's path within the project, with forward slashes on every system: it goes into the map data, which must not depend on where it was built. */
+export const projectPath = (file: string): string => relative(ROOT, file).split(sep).join("/");
 export interface LayerSpec {
     label: string;
     role: LayerRole;

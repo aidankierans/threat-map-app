@@ -1,0 +1,2 @@
+# Same line endings on every system, so map data built on Windows matches.
+* text=auto eol=lf
