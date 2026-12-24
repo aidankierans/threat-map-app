@@ -8,6 +8,9 @@ provenance: ai-drafted
 cites:
   - metr-huggingface-investigation
   - aisi-inc-2026-07-28-01
+  - murray-quantitative-risk-modeling
+  - katzke-scenario-planning
+  - katzke-role-of-agency
 ---
 
 This is a tool for mapping how an AI agent's access and actions could lead to harm. Laying out the evidence for each step helps us make sense of AI incidents that have already happened and anticipate risks in the near future. The possible threats are wide open, and they become more manageable once you pin down the components and activities you want to start from, and the outcomes you're concerned about.
@@ -37,6 +40,14 @@ An event tree starts with an initiating event and follows what can happen next, 
 A fault tree is built backward from one unwanted event, and an event tree forward from one initiating event. The map works in both directions, with many starting points and many outcomes. Event trees also usually branch on whether each safeguard works or fails, and the map doesn't model safeguards that way.
 
 The map also gives no probabilities. A path shows that a sequence is possible under its stated assumptions, but says nothing about how likely it is. Some prerequisite groups are marked incomplete, which means that meeting the listed conditions may not be enough for the next step to follow.
+
+## Background reading
+
+These sources were useful when working out what would be useful in a threat modeling tool in this context:
+
+- *A Methodology for Quantitative AI Risk Modeling* combines building risk scenarios with quantitative risk estimates. [@murray-quantitative-risk-modeling]
+- *Scenario planning for AI x-risk* makes the case for using scenario planning alongside forecasting in AI governance. [@katzke-scenario-planning]
+- *Investigating the role of agency in AI x-risk* examines what agency means and whether advanced AI would seek power. [@katzke-role-of-agency]
 
 ## About these examples
 
