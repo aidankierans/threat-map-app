@@ -27,18 +27,20 @@ interface Props {
     editable?: EditableProse;
     devtools?: DevTools;
     story?: StoryResult | null;
+    path?: number;
+    onPath?: (path: number) => void;
 }
-export function Panel({ graph, prose, selection, nav, onCanvas, selectable, onSelectContents, onSelect, onClose, folded, onToggleFold, editable, devtools, story, onSaveCase, }: Props) {
+export function Panel({ graph, prose, selection, nav, onCanvas, selectable, onSelectContents, onSelect, onClose, folded, onToggleFold, editable, devtools, story, path, onPath, onSaveCase, }: Props) {
     return (<aside>
       <DocHistoryButtons graph={graph} nav={nav}/>
       
       <button class="closex" onClick={onClose} title="Close the detail panel" aria-label="Close the detail panel">
         ✕
       </button>
-      {story && <StoryPanel graph={graph} result={story} onSelect={onSelect} onSaveCase={onSaveCase}/>}
-      {selection.length === 0 ? (story ? null : <Intro graph={graph}/>) : (<>
+      {story && <StoryPanel graph={graph} result={story} path={path} onPath={onPath} onSelect={onSelect} onSaveCase={onSaveCase}/>}
+      {selection.length === 0 ? null : (<>
           {selection.length > 1 && (<p class="hint" style={{ marginBottom: 10 }}>
-              {selection.length} items selected — shift-click to add or remove one.
+              {selection.length} items selected — Shift-click or long-press one to add or remove it.
             </p>)}
           {selection.map((id) => {
                 const band = bandDetailOf(graph, id);
@@ -83,7 +85,7 @@ export function Panel({ graph, prose, selection, nav, onCanvas, selectable, onSe
                   {onSelectContents && (<button class="btn" disabled={!members.length} onClick={() => onSelectContents(members)}>
                       Select contents ({members.length})
                     </button>)}
-                  <p class="hint">Select contents selects members visible in the current view and matching the search. Shift-click the group to add or remove them from your selection.</p>
+                  <p class="hint">Select contents selects members visible in the current view and matching the search. Shift-click or long-press the group to add or remove them from your selection.</p>
                   <Evidence prose={prose} cites={doc?.cites}/>
                   {band.source && <SourceLink source={band.source}/>}
                 </section>);
@@ -413,43 +415,5 @@ function StackPlace({ graph, node, onSelect, }: {
               {jump(c)}
             </span>))}
         </p>)}
-    </>);
-}
-function Intro({ graph }: {
-    graph: Graph;
-}) {
-    const s = graph.index.stats;
-    return (<>
-      <div class="kicker">How to read this</div>
-      <h2>How the pathways connect</h2>
-      <p>
-        Read from left to right: <Term term="affordance">access and capabilities</Term>
-        {" "}can enable <Term term="failure-mode">harmful actions</Term>. These actions can
-        produce <Term term="condition">conditions</Term> that lead to an <Term term="outcome">outcome</Term>.
-        {" "}<Term term="component">Components</Term> and <Term term="stage">stages</Term> provide context.
-      </p>
-      <p>
-        Connections show <Term term="prerequisite">prerequisites</Term>. An AND gate means
-        its inputs are needed together; separate groups represent alternatives.
-        A declared gap means the map does not establish the full requirement.
-      </p>
-      <p>
-        Select a node or connection to read its details. The Tutorial button at the top{" "}
-        guides you through a case study and the map's tools.
-      </p>
-      
-      <p>
-        <strong>Map overview</strong> shows the broad range of pathways. Use <strong>Show context</strong>
-        {" "}to reveal components and stages. Open a group to see its members, or choose
-        <strong> Case studies</strong> to follow one example.
-      </p>
-      <p>
-        {s.nodes} nodes · {s.edges} connections · {s.references} sources.
-      </p>
-      <p class="hint">
-        Drag to pan, scroll or use the +/− buttons to zoom. Click the background, or press Escape,
-        to put this panel away and give the picture the whole window; the ← and → buttons stay on
-        the canvas and bring it back.
-      </p>
     </>);
 }

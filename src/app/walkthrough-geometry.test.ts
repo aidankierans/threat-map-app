@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { guideArrow } from "./walkthrough-geometry.js";
+import { guideArrow, trimBox, uncoverPoint } from "./walkthrough-geometry.js";
 
 it.each([
   { left: 0, top: 100, width: 100, height: 40 },
@@ -17,4 +17,23 @@ it.each([
 });
 it("omits an arrow when the target overlaps the guide", () => {
   expect(guideArrow({ left: 0, top: 0, width: 300, height: 300 }, { left: 100, top: 100, width: 30, height: 30 })).toBeNull();
+});
+it("points at the edge a covered control comes out from", () => {
+  const viewport = { left: 0, top: 0, width: 1000, height: 800 };
+  // A panel down the right side: only its left edge leads anywhere.
+  const panel = { left: 700, top: 0, width: 300, height: 800 };
+  expect(uncoverPoint({ x: 750, y: 300 }, panel, viewport)).toEqual({ x: 700, y: 300 });
+  // A bar over a scrolled list: scrolling moves the control down past its lower edge, even with a side edge nearer.
+  const bar = { left: 100, top: 0, width: 600, height: 120 };
+  expect(uncoverPoint({ x: 110, y: 40 }, bar, viewport, "y")).toEqual({ x: 110, y: 120 });
+  expect(uncoverPoint({ x: 110, y: 40 }, bar, viewport)).toEqual({ x: 100, y: 40 });
+});
+
+it("trims overlays off a map, keeping the largest part", () => {
+  const map = { left: 0, top: 100, width: 1200, height: 600 };
+  const details = { left: 900, top: 100, width: 300, height: 600 };
+  expect(trimBox(map, details)).toEqual({ left: 0, top: 100, width: 900, height: 600 });
+  const filters = { left: 0, top: 100, width: 900, height: 90 };
+  expect(trimBox({ ...map, width: 900 }, filters)).toEqual({ left: 0, top: 190, width: 900, height: 510 });
+  expect(trimBox(map, map)).toBeNull();
 });

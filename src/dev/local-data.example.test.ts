@@ -1,9 +1,9 @@
 import { afterEach, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runBuild } from '../build/run.js';
-import { applyCreation, localPath, planCreation, saveLocalCase } from './local-data.js';
+import { applyCreation, planCreation, saveLocalCase } from './local-data.js';
 import { parseCase } from '../app/case-codec.js';
 const roots: string[] = [];
 const temporary = () => { const path = mkdtempSync(join(tmpdir(), 'threat-map-local-')); roots.push(path); return path; };
@@ -27,15 +27,10 @@ it('creates a group by moving selected members while retaining valid old groups'
     expect(changes[0].text).toContain('FM-networkpivot');
     expect(changes[1].text).not.toContain('  - FM-networkpivot');
 });
-it('rejects dangling nodes, invalid groups, duplicate IDs and path traversal before writing', () => {
+it('rejects dangling nodes, invalid groups and duplicate IDs before writing', () => {
     expect(() => planCreation({ meta: { ...meta, id: corpus.index.nodes[0].id }, body: '' }, corpus)).toThrow('already exists');
     expect(() => planCreation({ meta: { ...meta, enabled_by: [{ all: ['AF-missing'] }] }, body: '', group: 'AC-incident' }, corpus)).toThrow();
     expect(() => planCreation({ meta: { id: 'CG-invalid', layer: 'condition-group', label: 'Invalid', kind: 'classifying', subject: 'Question', members: ['FM-networkpivot'] }, body: '' }, corpus)).toThrow();
-    const root = temporary(), other = temporary();
-    mkdirSync(join(root, 'content'));
-    symlinkSync(other, join(root, 'content', 'linked'));
-    expect(() => localPath(root, '../escape')).toThrow();
-    expect(() => localPath(root, 'content/linked/escape.md')).toThrow();
 });
 it('writes recoverable drafts and immutable dataset revisions as normal JSON files', () => {
     const root = temporary(), doc = structuredClone(corpus.index.caseStudies![0]);

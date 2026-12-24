@@ -14,9 +14,6 @@ interface Props {
     hideable: readonly string[];
     onHideSelected: (mode: HiddenMode) => void;
     onSelectNodes: (ids: string[]) => void;
-    columnsMoved: boolean;
-    onResetColumns: () => void;
-    storyModeMatters?: boolean | null;
 }
 export interface Option {
     value: string;
@@ -56,7 +53,7 @@ export function useCloseMenus(ref: RefObject<HTMLElement | null>): void {
         return () => document.removeEventListener("pointerdown", onDown);
     }, [ref]);
 }
-export function Filters({ toolbarStart, graph, filters, onChange, visibleCount, shownCount, totalCount, hideable, onHideSelected, onSelectNodes, columnsMoved, onResetColumns, storyModeMatters, }: Props) {
+export function Filters({ toolbarStart, graph, filters, onChange, visibleCount, shownCount, totalCount, hideable, onHideSelected, onSelectNodes, }: Props) {
     const barRef = useRef<HTMLDivElement>(null);
     useCloseMenus(barRef);
     const active = hasActiveFilters(filters);
@@ -80,18 +77,9 @@ export function Filters({ toolbarStart, graph, filters, onChange, visibleCount, 
       {filters.hidden.length > 0 && (<HiddenSets graph={graph} sets={filters.hidden} onChange={(hidden) => onChange({ hidden })} onSelectNodes={onSelectNodes}/>)}
 
       
-      <div class="storybtns" role="group" aria-label="Trace a threat story">
-        <button class="btn" aria-pressed={filters.story === "all" ? "true" : "false"} onClick={() => onChange({ story: filters.story === "all" ? null : "all" })} data-walkthrough="map-story" title={storyModeMatters === false
-            ? "Trace one chain that runs through everything selected. This selection has fewer than two nodes on the way through, so it is the same chain either button draws"
-            : "Trace one chain that runs through everything selected — from whatever is furthest left to whatever is furthest right"}>
-          Story: all
-        </button>
-        <button class="btn" aria-pressed={filters.story === "any" ? "true" : "false"} onClick={() => onChange({ story: filters.story === "any" ? null : "any" })} title={storyModeMatters === false
-            ? "Trace one chain per selected node. This selection has fewer than two nodes on the way through, so there is one chain to draw and it is the same one the other button draws"
-            : "Trace one chain per selected node, drawn together — what each of them separately leads to"}>
-          any
-        </button>
-      </div>
+      <button class="btn" data-walkthrough="map-story" aria-pressed={filters.story ? "true" : "false"} onClick={() => onChange({ story: filters.story ? null : "all" })} title="Show a path through what you have selected, and list its steps in the details panel">
+        Trace path
+      </button>
 
       
       <div class="storybtns" role="group" aria-label="Fold the bands">
@@ -117,13 +105,6 @@ export function Filters({ toolbarStart, graph, filters, onChange, visibleCount, 
 
       <button class="btn resetall" onClick={() => onChange(DEFAULT_FILTERS)} disabled={!active} title="Tick every box again, forget every hidden set, and empty the search box">
         Reset all filters
-      </button>
-
-      
-      <button class="btn resetall" onClick={onResetColumns} disabled={!columnsMoved} title={columnsMoved
-            ? "Put the columns back in the order the content declares"
-            : "The columns are in their declared order — move one with the arrows on its heading"}>
-        Reset column order
       </button>
 
       <span class="spacer"/>
@@ -262,9 +243,9 @@ function SavedFilters({ filters, presets, onApply, }: {
               <button onClick={() => fileRef.current?.click()} title="Read views from a JSON file">
                 Import…
               </button>
-              <button onClick={resetShippedViews} disabled={!presets.length} title="Put back the views the map ships with, as they currently stand — your own views stay">
+              {presets.length > 0 && <button onClick={resetShippedViews} title="Put back the views the map ships with, as they currently stand — your own views stay">
                 Reset shipped
-              </button>
+              </button>}
             </>)}
         </div>
         

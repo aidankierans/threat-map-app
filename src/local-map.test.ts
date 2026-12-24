@@ -13,7 +13,8 @@ import type { MapSeed } from "./shared-map.js";
 import type { GraphIndex } from "./types.js";
 const seed: MapSeed = JSON.parse(readFileSync("public/data/map-source.json", "utf8"));
 const builtIndex: GraphIndex = JSON.parse(readFileSync("src/generated/graph-index.json", "utf8"));
-const original = parseCase(JSON.parse(readFileSync("public/data/case-data.json", "utf8")).caseStudies[0], builtIndex);
+// A dataset can have no case studies; the tests that need one are skipped then.
+const bundledCase = JSON.parse(readFileSync("public/data/case-data.json", "utf8")).caseStudies?.[0];
 const PAYLOADS = [
     "<script>alert(1)</script>",
     "<img src=x onerror=alert(1)>",
@@ -179,7 +180,8 @@ describe("local map store", () => {
         expect(store.state.changed).toBe(false);
     });
 });
-describe("sharing a case built on local edits", () => {
+describe.skipIf(!bundledCase)("sharing a case built on local edits", () => {
+    const original = bundledCase && parseCase(bundledCase, builtIndex);
     it("keeps hostile node text inert in the map, the shared case, and the HTML export", async () => {
         memoryStorage();
         const store = await LocalMapStore.open(seed);

@@ -2,7 +2,7 @@ import { resolve, sep } from "node:path";
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Plugin, ViteDevServer } from "vite";
+import { normalizePath, type Plugin, type ViteDevServer } from "vite";
 import matter from "gray-matter";
 import { ROOT, layersConfig } from "../build/config.js";
 import { defaultsFor, formSchemaFor } from "./editor/form-schema.js";
@@ -12,11 +12,12 @@ import { runBuild, type BuildResult } from "../build/run.js";
 import { SCHEMAS, type LayerName } from "../build/schema.js";
 import type { GraphIndex } from "../types.js";
 import { sha256, parseDocFile, composeDoc, applyFrontmatterPatch } from "./fileio.js";
+import { reportsFileChanges } from "./file-events.js";
 import { rejectReason, type RequestFacts } from "./guards.js";
 import { classifySave, deleteDraft, discardDraft, readDraft, sweepDrafts, writeDiscarded, writeDraft, } from "./drafts.js";
 const WATCHED = ["content", "config", "references", "filters", "case-studies"];
 const ARTIFACT_GLOBS = ["**/src/generated/**", "**/public/data/**"];
-const INDEX_FILE = resolve(ROOT, "src/generated/reader-index.json");
+const INDEX_FILE = normalizePath(resolve(ROOT, "src/generated/reader-index.json"));
 const CONTENT_DIR = resolve(ROOT, "content") + sep;
 export function stripLeads(index: GraphIndex): string {
     const clone: GraphIndex = JSON.parse(JSON.stringify(index));
@@ -258,8 +259,8 @@ export function editorPlugin(): Plugin {
     return {
         name: "threatmap-editor",
         apply: "serve",
-        config: () => ({
-            server: { watch: { ignored: ARTIFACT_GLOBS } },
+        config: async () => ({
+            server: { watch: { ignored: ARTIFACT_GLOBS, ...(await reportsFileChanges(ROOT) ? {} : { usePolling: true, interval: 1000 }) } },
         }),
         configureServer(s) {
             server = s;
@@ -365,8 +366,9 @@ export function editorPlugin(): Plugin {
             const watchedRoots = WATCHED.map((d) => resolve(ROOT, d));
             for (const dir of watchedRoots)
                 server.watcher.add(dir);
-            const onFsEvent = (absPath: string) => {
-                if (!watchedRoots.some((dir) => absPath.startsWith(dir + "/")))
+            const onFsEvent = (file: string) => {
+                const absPath = resolve(file);
+                if (!watchedRoots.some((dir) => absPath.startsWith(dir + sep)))
                     return;
                 const expected = selfWrites.get(absPath);
                 if (expected !== undefined) {

@@ -643,60 +643,7 @@ button.btn.set {
   fill: transparent;
   stroke: none;
 }
-.colhdr:hover .colhdrtext,
-.colhdr:focus-within .colhdrtext {
-  fill: var(--ink-1);
-}
-.colhdr:focus {
-  outline: none;
-}
-.colhdr:focus-visible .colhdrbox {
-  stroke: var(--s1);
-  stroke-width: 1.5;
-}
 
-
-.colarrow {
-  cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 90ms ease-out;
-}
-.colhdr:hover .colarrow,
-.colhdr:focus-within .colarrow {
-  opacity: 1;
-  pointer-events: auto;
-}
-@media (prefers-reduced-motion: reduce) {
-  .colarrow {
-    transition: none;
-  }
-}
-.colarrowdisc {
-  fill: color-mix(in srgb, var(--plane) 78%, transparent);
-  stroke: var(--ink-3);
-  stroke-width: 1.2;
-}
-.colarrowmark {
-  fill: none;
-  stroke: var(--ink-2);
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
-.colarrow:hover .colarrowdisc,
-.colarrow:focus-visible .colarrowdisc {
-  fill: color-mix(in srgb, var(--s1) 18%, var(--plane));
-  stroke: var(--s1);
-}
-.colarrow:hover .colarrowmark,
-.colarrow:focus-visible .colarrowmark {
-  stroke: var(--s1);
-}
-.colarrow:focus {
-  outline: none;
-}
 
 .edge {
   fill: none;
@@ -839,10 +786,11 @@ button.btn.set {
   stroke-dasharray: none;
 }
 
+/* Search matches: a heavy amber ring that reads even when every box matches and nothing is dimmed. */
 .node .hitring {
-  fill: none;
-  stroke: color-mix(in srgb, var(--ink-1) 45%, transparent);
-  stroke-width: 2;
+  fill: color-mix(in srgb, #f2a900 28%, transparent);
+  stroke: #e08e00;
+  stroke-width: 4;
 }
 
 .bands {
@@ -1516,3 +1464,12 @@ button.idlink:hover {
 .edge.bundle.many {
   stroke-width: 3.2;
 }
+
+.storypager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0;
+}
+.canvas-empty { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); width: min(420px, 80%); margin: 0; text-align: center; color: var(--ink-2); }

@@ -9,11 +9,12 @@ export interface DocFile {
 }
 const FENCE = /^---\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n/;
 export function parseDocFile(raw: string): DocFile {
-    const m = raw.match(FENCE);
+    const text = raw.replaceAll("\r\n", "\n");
+    const m = text.match(FENCE);
     if (!m)
         throw new Error("file has no frontmatter fence");
     const prefix = m[0];
-    const body = raw.slice(prefix.length).replace(/^\n+/, "").replace(/\n+$/, "");
+    const body = text.slice(prefix.length).replace(/^\n+/, "").replace(/\n+$/, "");
     return { raw, prefix, body, hash: sha256(raw) };
 }
 export function composeDoc(prefix: string, body: string): string {

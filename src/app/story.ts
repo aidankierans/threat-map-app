@@ -78,8 +78,11 @@ export function storyEnds(g: Graph, selection: readonly string[]): Ends {
 export interface TraceOptions {
     assumed?: ReadonlySet<string>;
     allow?: (id: string) => boolean;
+    /** Holds these nodes to one of their alternative gate groups. */
+    use?: ReadonlyMap<string, number>;
 }
 interface Solved {
+    use?: ReadonlyMap<string, number>;
     cost: Map<string, Float64Array>;
     size: number;
     bitOf: Map<string, number>;
@@ -149,7 +152,7 @@ function solve(g: Graph, waypoints: readonly string[], options: TraceOptions, al
         seed.add(n.id);
         store(n.id, raw);
     }
-    const solved: Solved = { cost, size, bitOf, seed, assumed, satisfy, index, allowGaps };
+    const solved: Solved = { cost, size, bitOf, seed, assumed, satisfy, index, allowGaps, use: options.use };
     for (let sweep = 0, changed = true; changed && sweep <= index.nodes.length; sweep++) {
         changed = false;
         for (const n of index.nodes) {
@@ -159,7 +162,9 @@ function solve(g: Graph, waypoints: readonly string[], options: TraceOptions, al
             if (!gate?.length)
                 continue;
             const raw = fresh(size);
-            for (const group of gate) {
+            for (const [gi, group] of gate.entries()) {
+                if ((options.use?.get(n.id) ?? gi) !== gi)
+                    continue;
                 if (group.partial && !allowGaps)
                     continue;
                 const acc = combine(solved, group.all, n.id);
@@ -355,6 +360,8 @@ function reconstruct(s: Solved, g: Graph, destination: string, waypoints: readon
         } | null = null;
         for (let gi = 0; gi < gate.length; gi++) {
             const group = gate[gi]!;
+            if ((s.use?.get(id) ?? gi) !== gi)
+                continue;
             if (group.partial && !s.allowGaps)
                 continue;
             const got = split(s, group.all, id, need);
@@ -436,7 +443,7 @@ export function traceStories(g: Graph, selection: readonly string[], mode: Story
         problems,
     };
     if (!ends.destinations.length) {
-        problems.push("Select at least one node — a story is argued for whatever is furthest right.");
+        problems.push("Select a node first. The path shown ends at the rightmost node you have selected.");
         return empty;
     }
     if (ends.dropped.length) {
@@ -461,12 +468,7 @@ export function traceStories(g: Graph, selection: readonly string[], mode: Story
             const story = derive(destination, ends.waypoints);
             if (story)
                 stories.push(story);
-            else if (ends.waypoints.length) {
-                problems.push(`No route reaches ${label(destination)} (${destination}) through all of ` +
-                    `${ends.waypoints.map((id) => `${label(id)} (${id})`).join(", ")}. ` +
-                    `Try "any", or take one of them out of the selection.`);
-            }
-            else {
+            else if (!ends.waypoints.length) {
                 problems.push(`Nothing on this canvas closes a gate group of ${label(destination)} (${destination}). ` +
                     `Either a conjunct is filtered out, or the map has no route to it.`);
             }
@@ -484,11 +486,8 @@ export function traceStories(g: Graph, selection: readonly string[], mode: Story
                     continue;
                 }
                 const story = derive(destination, [waypoint]);
-                if (!story) {
-                    problems.push(`No route reaches ${label(destination)} (${destination}) through ` +
-                        `${label(waypoint)} (${waypoint}).`);
+                if (!story)
                     continue;
-                }
                 const shape = `${destination}\u0000${[...story.nodes].sort().join(",")}`;
                 const already = drawn.get(shape);
                 if (already) {
@@ -527,6 +526,45 @@ export function traceStories(g: Graph, selection: readonly string[], mode: Story
         picked: new Set([...ends.destinations, ...ends.waypoints]),
         destinations: ends.destinations,
         problems,
+    };
+}
+/**
+ * Every distinct path for a selection, to be read one at a time: one through everything selected where the map
+ * allows it, plus the others that take an alternative set of prerequisites somewhere along the way.
+ */
+export function tracePaths(g: Graph, selection: readonly string[], options: TraceOptions = {}): StoryResult {
+    let found = traceStories(g, selection, "all", options);
+    if (!found.stories.length) {
+        const apart = traceStories(g, selection, "any", options);
+        if (apart.stories.length)
+            found = { ...apart, problems: ["No single path runs through everything you selected, so each path covers part of your selection."] };
+    }
+    const shape = (story: Story) => `${story.destination}|${story.steps.map((step) => `${step.id}:${step.group}`).sort().join()}`;
+    const paths = found.stories.map((story) => ({ story, use: new Map<string, number>() }));
+    const seen = new Set(found.stories.map(shape));
+    for (let i = 0; i < paths.length && paths.length < MAX_STORIES; i++) {
+        const { story, use } = paths[i]!;
+        for (const step of story.steps) {
+            if (step.group < 0 || use.has(step.id))
+                continue;
+            for (let group = 0; group < (g.index.gates[step.id]?.length ?? 0) && paths.length < MAX_STORIES; group++) {
+                if (group === step.group)
+                    continue;
+                const forced = new Map(use).set(step.id, group);
+                const next = traceStories(g, [story.destination, ...story.waypoints], "all", { ...options, use: forced }).stories[0];
+                if (next?.byId.get(step.id)?.group !== group || seen.has(shape(next)))
+                    continue;
+                seen.add(shape(next));
+                paths.push({ story: next, use: forced });
+            }
+        }
+    }
+    const stories = paths.map((path) => path.story);
+    return {
+        ...found,
+        stories,
+        nodes: new Set(stories.flatMap((story) => [...story.nodes])),
+        edges: new Set(stories.flatMap((story) => [...story.edges])),
     };
 }
 export type SubjectRole = string;

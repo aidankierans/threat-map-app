@@ -19,5 +19,20 @@
   header h1 { width: 100%; font-size: 14px; }
   header .spacer { display: none; }
   header .btn { min-height: 34px; }
-  header .case-menu > .case-menu-body, .case-toolbar .case-menu > .case-menu-body { position: fixed; inset: 100px 10px auto; width: auto; max-height: calc(100dvh - 120px); margin: 0; }
+  .tabs .case-menu > .case-menu-body { position: fixed; inset: 100px 10px auto; width: auto; max-height: calc(100dvh - 120px); margin: 0; }
 }
+.header-menu { position: relative; }
+.header-menu > summary { list-style: none; cursor: pointer; }
+.header-menu > summary::-webkit-details-marker { display: none; }
+.header-menu > div { position: absolute; z-index: 25; top: 100%; right: 0; display: grid; gap: 8px; margin-top: 6px; padding: 12px; width: max-content; max-width: min(380px, 90vw); box-sizing: border-box; background: var(--surface-1); border: 1px solid var(--axis); border-radius: 8px; box-shadow: var(--shadow); }
+.link-menu > div { width: min(380px, 90vw); font-size: 13px; }
+.link-menu p { margin: 0; color: var(--ink-2); line-height: 1.5; }
+.link-menu input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 6px; font: inherit; color: var(--ink-1); background: var(--plane); border: 1px solid var(--axis); border-radius: 4px; }
+.welcome-choices { display: grid; gap: 12px; margin: 24px 0; }
+.welcome-choices .btn { display: grid; gap: 6px; padding: 14px 18px; text-align: left; white-space: normal; line-height: 1.5; }
+.welcome-choices strong { font-size: 16px; }
+.welcome-choices span { font-size: 14px; }
+@media (max-width: 700px) { .header-menu > div { position: fixed; inset: 100px 10px auto; width: auto; max-width: none; max-height: calc(100dvh - 120px); overflow-y: auto; } }
+.header-menu > summary.btn { font-size: 12.5px; background: var(--plane); color: var(--ink-1); border: 1px solid var(--axis); border-radius: 6px; padding: 4px 9px; line-height: normal; }
+.header-menu > summary.btn:hover, .header-menu[open] > summary.btn { border-color: var(--ink-3); }
+.storysteps button.idlink { text-align: left; }

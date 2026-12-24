@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { AnalysisDocument } from '../../app/reader-state.js';
 import type { EditorContext } from './api.js';
 export async function localRequest(ctx: EditorContext, path: string, body?: unknown) {
     const response = await ctx.request(body === undefined ? 'GET' : 'POST', path, body);
@@ -10,25 +9,22 @@ export async function localRequest(ctx: EditorContext, path: string, body?: unkn
 }
 const prefixes: Record<string, string> = { component: 'CMP', stage: 'S', affordance: 'AF', 'failure-mode': 'FM', condition: 'CD', event: 'E', 'condition-group': 'CG', 'act-class': 'AC', consequence: 'C', question: 'Q' };
 const groupMember: Record<string, string> = { 'condition-group': 'condition', 'act-class': 'failure-mode', consequence: 'event' };
-export function DatasetTools({ ctx, onOpen }: {
+export function DatasetTools({ ctx }: {
     ctx: EditorContext;
-    onOpen: (doc: AnalysisDocument) => void;
 }) {
-    const [mode, setMode] = useState<'node' | 'group' | 'drafts' | null>(null);
+    const [mode, setMode] = useState<'node' | 'group' | null>(null);
     const [options, setOptions] = useState<{
         layers: Record<string, {
             label: string;
         }>;
         gates: Record<string, string[]>;
     } | null>(null);
-    const [drafts, setDrafts] = useState<AnalysisDocument[]>([]);
     const [layer, setLayer] = useState('component'), [id, setId] = useState(''), [label, setLabel] = useState(''), [body, setBody] = useState('');
     const [selected, setSelected] = useState<string[]>([]), [group, setGroup] = useState(''), [parent, setParent] = useState('');
     const [kind, setKind] = useState('classifying'), [subject, setSubject] = useState(''), [phase, setPhase] = useState('A'), [bucket, setBucket] = useState('assessment');
     const [partial, setPartial] = useState(false), [note, setNote] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
     useEffect(() => { localRequest(ctx, 'create-options').then(setOptions).catch(e => setError(e.message)); }, []);
-    const open = (next: typeof mode) => { setMode(next); setError(''); setSelected([]); setGroup(''); setId(''); setLabel(''); setBody(''); setLayer(next === 'group' ? 'act-class' : 'component'); if (next === 'drafts')
-        localRequest(ctx, 'case-drafts').then(v => setDrafts(v.drafts)).catch(e => setError(e.message)); };
+    const open = (next: typeof mode) => { setMode(next); setError(''); setSelected([]); setGroup(''); setId(''); setLabel(''); setBody(''); setLayer(next === 'group' ? 'act-class' : 'component'); };
     const groups = ctx.index.groups.filter(g => groupMember[g.layer] === layer);
     const isGroup = mode === 'group';
     const choices = ctx.index.nodes.filter(n => isGroup ? n.layer === groupMember[layer] : (options?.gates[layer] ?? []).includes(n.layer));
@@ -53,22 +49,24 @@ export function DatasetTools({ ctx, onOpen }: {
         }
         try {
             const result = await localRequest(ctx, 'create', { meta, body, ...(groups.length ? { group } : {}) });
-            setError(ctx.local ? `Added ${label} to your local map.` : `Created ${result.sources.join(', ')}`);
+            setError(ctx.local ? `Added ${label} to your local map.` : `Created ${result.sources.join(', ')}. It will be on the website after the site is next built and published.`);
             setMode(null);
         }
         catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
+            const message = e instanceof Error ? e.message : String(e);
+            // Only some types require a prerequisite; the check names the field, which means nothing to a reader.
+            setError(!selected.length && message.startsWith('enabled_by') ? 'Tick at least one prerequisite. A node of this type has to depend on something.' : message);
         }
         finally {
             setBusy(false);
         }
     };
     return <section class="local-dataset-tools">
-   <button class="btn" data-walkthrough="map-add-node" onClick={() => open('node')}>Add node</button> <button class="btn" onClick={() => open('group')}>Add group</button>{!ctx.local && <> <button class="btn" onClick={() => open('drafts')}>Recover local case draft</button></>}
+   <button class="btn" data-walkthrough="map-add-node" onClick={() => open('node')}>Add node</button> <button class="btn" onClick={() => open('group')}>Add group</button>
    {error && !mode && <p role="status" style={{ whiteSpace: 'pre-wrap' }}>{error}</p>}
    {mode && <div class="edt-form local-dataset-panel" role="region" aria-label="Local dataset editor"><button onClick={() => setMode(null)}>Close</button>{error && <p role="alert" style={{ whiteSpace: 'pre-wrap' }}>{error}</p>}
-   {mode === 'drafts' ? <><h3>Case recovery files on this computer</h3><p>Saved revisions are listed in Case studies. These are the latest working drafts from disk.</p>{drafts.length ? drafts.map(d => <p key={d.identity.analysisId}><button onClick={() => { onOpen(d); setMode(null); }}>{d.content.title}</button></p>) : <p>No local recovery files yet.</p>}</> : <form onSubmit={create}>
-     <h3>{isGroup ? 'Add a group' : 'Add a node'}</h3><p>{ctx.local ? "Adds to your local copy of the map in this browser. The whole map is checked before the change is applied." : "Creates Markdown in this dataset's content folder. Existing files are validated before the change is applied."}</p>
+   <form onSubmit={create}>
+     <h3>{isGroup ? 'Add a group' : 'Add a node'}</h3><p>{ctx.local ? "Adds to your local copy of the map in this browser. The whole map is checked before the change is applied." : "Local editor only. Creates a Markdown file in this project's content folder, which is included the next time the site is built and published. Existing files are validated before the change is applied."}</p>
      <label>Type <select value={layer} onChange={e => { setLayer(e.currentTarget.value); setSelected([]); setGroup(''); setId(''); }}>{Object.keys(prefixes).filter(k => isGroup ? !!groupMember[k] : !groupMember[k]).filter(k => options?.layers[k]).map(k => <option value={k}>{options!.layers[k].label}</option>)}</select></label>
      <label>Label <input required value={label} onInput={e => { setLabel(e.currentTarget.value); if (!id || id === `${prefixes[layer]}-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`)
                 setId(`${prefixes[layer]}-${e.currentTarget.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`); }}/></label>
@@ -82,6 +80,6 @@ export function DatasetTools({ ctx, onOpen }: {
      {choices.length > 0 && <fieldset style={{ maxHeight: '18rem', overflow: 'auto' }}><legend>{isGroup ? 'Members' : 'Prerequisites (all selected items must hold)'}</legend>{choices.map(n => <label style={{ display: 'block' }}><input type="checkbox" checked={selected.includes(n.id)} onChange={e => setSelected(e.currentTarget.checked ? [...selected, n.id] : selected.filter(id => id !== n.id))}/>{n.label} ({n.id})</label>)}</fieldset>}
      {!isGroup && options?.gates[layer] && <><label><input type="checkbox" checked={partial} onChange={e => setPartial(e.currentTarget.checked)}/>Prerequisites are incomplete</label><label>Prerequisite explanation <textarea required={partial} value={note} onInput={e => setNote(e.currentTarget.value)}/></label><p>You can add alternative prerequisite groups using the node editor after creation.</p></>}
      <button type="submit" disabled={busy || !options}>{busy ? 'Creating…' : isGroup ? 'Create group' : 'Create node'}</button>
-   </form>}</div>}
+   </form></div>}
  </section>;
 }

@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync, existsSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import matter from "gray-matter";
 import { SCHEMAS, type LayerName } from "./schema.js";
-import { ROOT, layerDirs } from "./config.js";
+import { ROOT, layerDirs, projectPath } from "./config.js";
 import { edgeId } from "../edge-id.js";
 export interface LoadedDoc<T = any> {
     meta: T;
@@ -36,8 +36,9 @@ export function loadContent(): LoadResult {
             continue;
         }
         for (const file of listMarkdown(dir)) {
-            const source = relative(ROOT, file);
-            const raw = readFileSync(file, "utf8");
+            const source = projectPath(file);
+            // Windows line endings would otherwise change the map's fingerprints.
+            const raw = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
             let parsed;
             try {
                 parsed = matter(raw);
@@ -68,7 +69,7 @@ export function loadContent(): LoadResult {
             if (layer === "edge")
                 meta.id = edgeId(meta.from, meta.to);
             const expected = `${meta.id ?? ""}.md`;
-            const actual = file.split("/").pop()!;
+            const actual = basename(file);
             if (meta.id && actual !== expected) {
                 errors.push(`${source}: filename must match id — expected ${expected}`);
                 continue;

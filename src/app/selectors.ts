@@ -391,7 +391,18 @@ export function structuralNodes(g: Graph, f: FilterState): Set<string> {
 function narrowToQuery(g: Graph, ids: Set<string>, query: string): Set<string> {
     if (!query.trim())
         return ids;
-    return new Set([...ids].filter((id) => matchesQuery(g.byId.get(id)!, query)));
+    return new Set([...ids].filter((id) => {
+        const node = g.byId.get(id)!;
+        return matchesQuery(node, query) || groupMatchesQuery(g, node, query);
+    }));
+}
+/** Searching for a group's name finds its members, which is what a collapsed group box shows. */
+function groupMatchesQuery(g: Graph, node: IndexNode, query: string): boolean {
+    const key = groupKeyOf(node);
+    if (!key)
+        return false;
+    const label = bandDetailOf(g, `group:${key}`)?.label ?? g.index.taxonomies.phase?.values[key]?.label;
+    return !!label && label.toLowerCase().includes(query.trim().toLowerCase());
 }
 export function searchNodes(g: Graph, query: string): Set<string> {
     return narrowToQuery(g, new Set(g.drawn), query);

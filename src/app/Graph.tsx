@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { IndexNode } from "../types.js";
-import { columnHeaderBox, computeLayout, edgePath, gatePath, hitTest, nodesInRect, columnArrowX, columnCentreX, BAND_LABEL_DY, BAND_PAD_X, COLUMN_ARROW_R, COLUMN_ARROW_Y, COLUMN_HEADER_SIZE, COLUMN_HEADER_Y, GATE_OPEN_R, HEADER_Y, LABEL_LINE_H, LABEL_Y, NODE_PAD_X, NODE_W, wrapText, LABEL_CHARS, FOLD_LABEL_CHARS, type NodePresentation, type Band, type Hit, type Junction, type LayoutResult, } from "./layout.js";
-import { moveColumn, relatedDistance, runsAgainstOrder, bandDetailOf, type Graph as GraphModel, } from "./selectors.js";
+import { columnHeaderBox, computeLayout, edgePath, gatePath, hitTest, nodesInRect, columnCentreX, BAND_LABEL_DY, BAND_PAD_X, COLUMN_HEADER_SIZE, COLUMN_HEADER_Y, GATE_OPEN_R, HEADER_Y, LABEL_LINE_H, LABEL_Y, NODE_PAD_X, NODE_W, wrapText, LABEL_CHARS, FOLD_LABEL_CHARS, type NodePresentation, type Band, type Hit, type Junction, type LayoutResult, } from "./layout.js";
+import { relatedDistance, runsAgainstOrder, bandDetailOf, type Graph as GraphModel, } from "./selectors.js";
 import { edgeId } from "../edge-id.js";
 import { foldKeyOf } from "./fold.js";
 import type { TourState } from "./tour.js";
@@ -12,6 +12,8 @@ const MAX_ZOOM = 3;
 const clampZoom = (k: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, k));
 const DRAG_SLOP_PX = 3;
 const PRESS_MS = 420;
+/** A resting finger wanders further than a mouse does, without meaning to drag. */
+const PRESS_SLOP_PX = 10;
 const isAdditive = (e: {
     shiftKey: boolean;
     metaKey: boolean;
@@ -43,12 +45,14 @@ interface Props {
     graph: GraphModel;
     visible: Set<string>;
     hits: ReadonlySet<string>;
+    /** Search matches before groups are folded, so a closed group can say how many it holds. */
+    matches?: ReadonlySet<string>;
     held: ReadonlySet<string>;
     selection: string[];
-    onSelect: (id: string | string[], additive: boolean) => void;
+    /** `quiet` asks for the selection to change without opening anything over the map. */
+    onSelect: (id: string | string[], additive: boolean, quiet?: boolean) => void;
     onClear: () => void;
     onHover: (target: HoverTarget | null) => void;
-    onArrange?: (columns: string[]) => void;
     partialGates: boolean;
     story?: {
         nodes: ReadonlySet<string>;
@@ -88,7 +92,9 @@ function bandAnchor(layout: LayoutResult, key: string): {
     return frame ? { x: frame.x + BAND_PAD_X, y: frame.y } : null;
 }
 const DOUBLE_CLICK_MS = 400;
-export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection, onSelect, onClear, onHover, onArrange, partialGates, story, tour, onToggleFold, anchor, focusTarget, nodePresentation, children, }: Props) {
+const PHONE_W = 700;
+const PHONE_MIN_K = 0.75;
+export function GraphCanvas({ graph: sourceGraph, visible, hits, matches, held, selection, onSelect, onClear, onHover, partialGates, story, tour, onToggleFold, anchor, focusTarget, nodePresentation, children, }: Props) {
     const graph = useMemo(() => {
         const columns = sourceGraph.columns.filter(column => column.length);
         if (columns.length === sourceGraph.columns.length)
@@ -144,13 +150,6 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
         .filter((layer) => graph.columnOf.has(layer.name))
         .map((layer) => ({ name: layer.name as string, label: layer.label }))
         .sort((a, b) => graph.columnOf.get(a.name)! - graph.columnOf.get(b.name)!), [graph]);
-    const arrange = (from: number, to: number) => {
-        if (to === from || to < 0 || to >= columnHeaders.length)
-            return;
-        const visibleOrder = moveColumn(columnHeaders.map((h) => h.name), from, to);
-        const sourceOrder = [...sourceGraph.columnOf].sort((a, b) => a[1] - b[1]).map(([name]) => name);
-        onArrange?.(sourceOrder.map(name => graph.columnOf.has(name) ? visibleOrder.shift()! : name));
-    };
     const graphPoint = (clientX: number, clientY: number): {
         x: number;
         y: number;
@@ -202,7 +201,14 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
     const related = useMemo(() => selection.length
         ? relatedDistance(graph, selection, { allow: (id) => visible.has(id) })
         : null, [graph, selection, visible]);
-    const fit = useMemo(() => () => {
+    /** How much of the canvas the case timeline lies over. Ignored where it covers most of it (narrow screens). */
+    const coveredLeft = (rect: DOMRect): number => {
+        const timeline = viewRef.current?.closest(".case-columns")?.querySelector(":scope > .case-timeline")?.getBoundingClientRect();
+        const covered = timeline ? timeline.right - rect.left : 0;
+        return covered > 0 && covered < rect.width / 2 ? covered : 0;
+    };
+    /** On a phone the whole map is unreadably small, so it opens zoomed in; the fit button still shows it all. */
+    const fit = useMemo(() => (whole = false) => {
         const rect = viewRef.current?.getBoundingClientRect();
         if (!rect || rect.width === 0 || rect.height === 0) {
             pendingFit.current = true;
@@ -212,8 +218,11 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
         const controls = viewRef.current?.querySelector(".panelctl")?.getBoundingClientRect();
         const topInset = controls ? Math.max(10, controls.bottom - rect.top + 12) : 10;
         const availableHeight = Math.max(1, rect.height - topInset - 10);
-        const k = Math.min(rect.width / layout.width, availableHeight / layout.height, 1) * 0.98;
-        setTransform({ x: (rect.width - layout.width * k) / 2, y: topInset, k });
+        const left = coveredLeft(rect);
+        const all = Math.min((rect.width - left) / layout.width, availableHeight / layout.height, 1) * 0.98;
+        const k = !whole && window.innerWidth <= PHONE_W ? Math.max(all, PHONE_MIN_K) : all;
+        // A map wider than the window starts at its left edge, where reading starts.
+        setTransform({ x: left + Math.max(8, (rect.width - left - layout.width * k) / 2), y: topInset, k });
     }, [layout]);
     useEffect(() => {
         const measure = () => {
@@ -268,9 +277,23 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
         const right = Math.max(...positions.map(p => p.x + NODE_W));
         const top = Math.min(...positions.map(p => p.y));
         const bottom = Math.max(...positions.map(p => p.y + p.h));
-        const k = Math.min(1.25, Math.max(1, rect.width - 48) / (right - left), Math.max(1, rect.height - 48) / (bottom - top));
-        setTransform({ x: rect.width / 2 - (left + right) / 2 * k, y: rect.height / 2 - (top + bottom) / 2 * k, k });
+        const covered = coveredLeft(rect);
+        const k = Math.min(1.25, Math.max(1, rect.width - covered - 48) / (right - left), Math.max(1, rect.height - 48) / (bottom - top));
+        setTransform({ x: (rect.width + covered) / 2 - (left + right) / 2 * k, y: rect.height / 2 - (top + bottom) / 2 * k, k });
     }, [focusTarget, layout]);
+    // A tutorial asks for one of the boxes to be slid to a given spot on the screen, keeping the zoom.
+    useEffect(() => {
+        const svg = svgRef.current;
+        if (!svg)
+            return;
+        const onReveal = (e: Event) => {
+            const { x, y } = (e as CustomEvent<{ x: number; y: number }>).detail;
+            const box = (e.target as Element).getBoundingClientRect();
+            setTransform((t) => ({ ...t, x: t.x + x - (box.left + box.width / 2), y: t.y + y - (box.top + box.height / 2) }));
+        };
+        svg.addEventListener("map-reveal", onReveal);
+        return () => svg.removeEventListener("map-reveal", onReveal);
+    }, []);
     useEffect(() => {
         const mark = (on: boolean) => {
             const svg = svgRef.current;
@@ -362,6 +385,44 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
         const edge = graph.edgeById.get(id);
         return !!edge && !isDim(edge.from) && !isDim(edge.to);
     };
+    // The map is one stop in the page's Tab order; arrow keys move between its boxes from there.
+    const [cursor, setCursor] = useState<string | null>(null);
+    const boxes = () => [
+        ...graph.index.nodes.flatMap((node) => {
+            const pos = layout.positions.get(node.id);
+            return pos && !(tour?.limit && tierOf(node.id) === "cold") ? [{ id: node.id, x: pos.x + NODE_W / 2, y: pos.y + pos.h / 2 }] : [];
+        }),
+        ...[...layout.bands, ...(layout.familyBands ?? [])].map((band) => ({ id: `group:${band.group}`, x: band.x + band.width / 2, y: band.y })),
+    ];
+    const moveCursor = (from: string, e: KeyboardEvent): boolean => {
+        const step = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>)[e.key];
+        if (!step)
+            return false;
+        // Kept from the page, where the arrow keys also turn a case study's steps.
+        e.preventDefault();
+        e.stopPropagation();
+        const all = boxes();
+        const here = all.find((box) => box.id === from);
+        if (!here)
+            return true;
+        const [dx, dy] = step as [number, number];
+        const sameColumn = (box: { x: number }) => Math.abs(box.x - here.x) < NODE_W / 2;
+        const next = dy
+            ? all.filter((box) => sameColumn(box) && (box.y - here.y) * dy > 0).sort((a, b) => Math.abs(a.y - here.y) - Math.abs(b.y - here.y))[0]
+            // Sideways moves land on nodes and closed groups; open groups' headings are reached up and down.
+            : all.filter((box) => !box.id.startsWith("group:") && !sameColumn(box) && (box.x - here.x) * dx > 0).sort((a, b) => Math.abs(a.x - here.x) - Math.abs(b.x - here.x) || Math.abs(a.y - here.y) - Math.abs(b.y - here.y))
+                // Nearest column first, then the box closest in height within it.
+                .filter((box, _, list) => Math.abs(box.x - list[0]!.x) < NODE_W / 2).sort((a, b) => Math.abs(a.y - here.y) - Math.abs(b.y - here.y))[0];
+        if (!next)
+            return true;
+        [...(svgRef.current?.querySelectorAll<SVGGElement>("[data-nav]") ?? [])].find((el) => el.getAttribute("data-nav") === next.id)?.focus();
+        const x = next.x * transform.k + transform.x, y = next.y * transform.k + transform.y;
+        if (viewport.width && viewport.height && (x < 0 || y < 0 || x > viewport.width || y > viewport.height))
+            setTransform({ ...transform, x: viewport.width / 2 - next.x * transform.k, y: viewport.height / 2 - next.y * transform.k });
+        return true;
+    };
+    const stops = boxes().filter((box) => !box.id.startsWith("group:"));
+    const tabStop = stops.some((box) => box.id === cursor) ? cursor : [...stops].sort((a, b) => a.x - b.x || a.y - b.y)[0]?.id;
     const hitAt = (clientX: number, clientY: number): Hit => {
         const point = graphPoint(clientX, clientY);
         if (!point)
@@ -432,11 +493,25 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
             pressRef.current = null;
             dragRef.current = null;
             setLasso(null);
-            updateHover(x, y, "press");
+            if (!toggleAt(x, y))
+                updateHover(x, y, "press");
         }, PRESS_MS);
     };
+    /** A long press on a box or group does what Shift-click does: adds it to the selection, or takes it out. */
+    const toggleAt = (clientX: number, clientY: number): boolean => {
+        const hit = tour ? null : hitAt(clientX, clientY);
+        if (!hit || hit.kind === "edge" || hit.kind === "gate")
+            return false;
+        const band = hit.kind === "band" ? hit.id : foldKeyOf(hit.id);
+        const ids = band !== undefined ? bandSelection(band) : unfold(hit.id);
+        if (!ids.length)
+            return false;
+        navigator.vibrate?.(15);
+        onSelect(ids, true, true);
+        return true;
+    };
     return (<div class={`canvas ${tour ? "case-canvas" : ""}`}>
-      <svg ref={svgRef} id="graph-canvas" data-walkthrough="map-canvas" class={lasso ? "lassoing" : dragRef.current ? "grabbing" : ""} onPointerDown={(e) => {
+      <svg ref={svgRef} id="graph-canvas" data-walkthrough="map-canvas" onContextMenu={(e: Event) => e.preventDefault()} class={lasso ? "lassoing" : dragRef.current ? "grabbing" : ""} onPointerDown={(e) => {
             pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
             if (pointersRef.current.size >= 2) {
                 dragRef.current = null;
@@ -472,8 +547,8 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
             const held = pressRef.current;
             if (held &&
                 held.pointerId === e.pointerId &&
-                (Math.abs(e.clientX - held.x) > DRAG_SLOP_PX ||
-                    Math.abs(e.clientY - held.y) > DRAG_SLOP_PX)) {
+                (Math.abs(e.clientX - held.x) > PRESS_SLOP_PX ||
+                    Math.abs(e.clientY - held.y) > PRESS_SLOP_PX)) {
                 endPress();
             }
             const pinch = pinchRef.current;
@@ -573,10 +648,10 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
         </defs>
         <g transform={`translate(${transform.x},${transform.y}) scale(${transform.k})`}>
           
-          <GroupBands graph={graph} bands={layout.bands} familyBands={layout.familyBands ?? []} visible={visible} selection={selection} onSelect={onSelect} onToggleFold={onToggleFold ? (key, collapsed) => { endHover(); anchorRef.current = key; onToggleFold(key, collapsed); } : undefined}/>
+          <GroupBands onMove={moveCursor} onFocus={setCursor} graph={graph} bands={layout.bands} familyBands={layout.familyBands ?? []} visible={visible} selection={selection} onSelect={onSelect} onToggleFold={onToggleFold ? (key, collapsed) => { endHover(); anchorRef.current = key; onToggleFold(key, collapsed); } : undefined}/>
 
           
-          {columnHeaders.map(({ name, label }, col) => (<ColumnHeader key={name} label={label} col={col} count={columnHeaders.length} x={layout.columnX[col]!} onMove={onArrange ? (to) => arrange(col, to) : undefined}/>))}
+          {columnHeaders.map(({ name, label }, col) => (<ColumnHeader key={name} name={name} label={label} col={col} count={columnHeaders.length} x={layout.columnX[col]!}/>))}
 
           {graph.index.edges.flatMap((edge) => {
             const id = edgeId(edge.from, edge.to);
@@ -640,41 +715,43 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
             const { lines } = pos;
             const presentation = nodePresentation?.get(node.id);
             if (node.fold) {
-                return (<g key={node.id} data-id={node.id} role="button" tabIndex={0} aria-label={`${node.label}. ${node.fold.summary}. Open group details`} onKeyDown={e => {
+                const matchCount = matches ? (graph.fold?.members.get(node.id) ?? []).filter(id => matches.has(id)).length : 0;
+                return (<g key={node.id} data-id={node.id} data-walkthrough-layer={node.layer} role="button" data-nav={node.id} tabindex={node.id === tabStop ? 0 : -1} onFocus={() => setCursor(node.id)} aria-label={`${node.label}. ${node.fold.summary}. Open group details`} onKeyDown={e => {
+                        if (moveCursor(node.id, e))
+                            return;
                         if (e.key !== "Enter" && e.key !== " ")
                             return;
                         e.preventDefault();
                         e.stopPropagation();
-                        const additive = isAdditive(e);
+                        const additive = e.key === " " || isAdditive(e);
                         onSelect(additive ? bandSelection(node.fold!.key) : `group:${node.fold!.key}`, additive);
                     }} class={`node fold ${tier === "cold" || graded ? tier : ""} ${selected ? "sel" : ""} ${story?.nodes.has(node.id) ? "instory" : ""} ${held.has(node.id) ? "held" : ""} ${hits.has(node.id) ? "hit" : ""}`} transform={`translate(${pos.x},${pos.y})`}>
                   {hits.has(node.id) && (<rect class="hitring" x={-HIT_HALO} y={-HIT_HALO} width={NODE_W + HIT_HALO * 2} height={pos.h + HIT_HALO * 2} rx={7 + HIT_HALO}/>)}
                   <rect class="foldback" style={{ "--fold-hue": `var(${hue})` }} x={4} y={4} width={NODE_W} height={pos.h} rx={10}/>
-                  <rect class="box foldbox" width={NODE_W} height={pos.h} rx={10}>
-                    <title>{`${node.label} — click for details; double-click to open the band`}</title>
-                  </rect>
+                  <rect class="box foldbox" width={NODE_W} height={pos.h} rx={10}/>
                   {lines.map((line, i) => (<text key={i} class="bandhdr" x={NODE_PAD_X} y={HEADER_Y + i * LABEL_LINE_H}>
                       {line}
                     </text>))}
                   <text class="foldsum" x={NODE_PAD_X} y={32 + (lines.length - 1) * LABEL_LINE_H}>
-                    {node.fold.summary}
+                    {node.fold.summary}{matchCount > 0 ? ` · ${matchCount} match${matchCount === 1 ? "es" : ""}` : ""}
                   </text>
                   {onToggleFold && <foreignObject x={NODE_W - 32} y={pos.h - 27} width={28} height={24}>
-                    <button type="button" data-walkthrough={node.layer === "affordance" ? "map-expand-group" : undefined} aria-label={`Expand ${node.label}`} title={`Expand ${node.label}`} style={{ width: "100%", height: "100%", padding: 0, fontSize: "16px", lineHeight: 1 }} onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onPointerMove={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); endHover(); anchorRef.current = node.fold!.key; onToggleFold(node.fold!.key, false); }}>+</button>
+                    <button type="button" data-walkthrough="map-expand-group" data-walkthrough-size={node.fold.members.length} aria-label={`Expand ${node.label}`} title={`Expand ${node.label}`} style={{ width: "100%", height: "100%", padding: 0, fontSize: "16px", lineHeight: 1 }} onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onPointerMove={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); endHover(); anchorRef.current = node.fold!.key; onToggleFold(node.fold!.key, false); }}>+</button>
                   </foreignObject>}
                 </g>);
             }
-            return (<g key={node.id} data-id={node.id} data-walkthrough={tour ? tour.current.has(node.id) ? "case-node" : undefined : "map-node"} role="button" tabIndex={0} aria-label={[presentation?.label ?? node.label, presentation?.subtitle, presentation?.label ? node.label : undefined].filter(Boolean).join(". ")} onKeyDown={e => {
+            return (<g key={node.id} data-id={node.id} data-walkthrough={tour ? tour.current.has(node.id) ? "case-node" : undefined : "map-node"} data-walkthrough-layer={node.layer} role="button" data-nav={node.id} tabindex={node.id === tabStop ? 0 : -1} onFocus={() => setCursor(node.id)} aria-label={[presentation?.label ?? node.label, presentation?.subtitle, presentation?.label ? node.label : undefined].filter(Boolean).join(". ")} onKeyDown={e => {
+                    if (moveCursor(node.id, e))
+                        return;
                     if (e.key !== "Enter" && e.key !== " ")
                         return;
                     e.preventDefault();
                     e.stopPropagation();
-                    onSelect(node.id, isAdditive(e));
+                    onSelect(node.id, e.key === " " || isAdditive(e));
                 }} class={`node ${tier === "cold" || graded ? tier : ""} ${selected ? "sel" : ""} ${story?.nodes.has(node.id) ? "instory" : ""} ${held.has(node.id) ? "held" : ""} ${hits.has(node.id) ? "hit" : ""}`} transform={`translate(${pos.x},${pos.y})`}>
                 
                 {hits.has(node.id) && (<rect class="hitring" x={-HIT_HALO} y={-HIT_HALO} width={NODE_W + HIT_HALO * 2} height={pos.h + HIT_HALO * 2} rx={7 + HIT_HALO}/>)}
                 <rect class="box" width={NODE_W} height={pos.h} fill={`color-mix(in srgb, var(${hue}) 14%, var(--surface-1))`}/>
-                <title>{node.label}</title>
 
                 
 
@@ -697,7 +774,7 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
                 return null;
             const slot = actors.slice(0, i).filter(a => a.node === node).length;
             return <g key={actor.id} class={`case-actor ${actor.kind}`} data-actor={actor.id} role="img" aria-label={actor.label} style={{ transform: `translate(${pos.x + NODE_W - 16 - slot * 34}px, ${pos.y - 10}px) scale(1.6)` }} onPointerMove={e => { e.stopPropagation(); onHover({ kind: "node", node: { ...n, label: actor.label, lead: `Placed at ${n.label}. Positions carry forward until the next placement.` }, x: e.clientX, y: e.clientY }); }} onPointerLeave={() => onHover(null)}>
-              <title>{actor.label}</title><circle r={10}/>
+              <circle r={10}/>
               {actor.kind === "ai" ? <><rect x={-5} y={-4} width={10} height={8} rx={1}/><path d="M-3 -1h1 M2 -1h1 M0 -4v-3"/></> : actor.kind === "human" ? <><circle cy={-3} r={2.5}/><path d="M-5 5q0 -7 5 -7t5 7"/></> : <><circle cx={-3} cy={-2} r={2}/><circle cx={3} cy={-2} r={2}/><path d="M-7 5q1 -5 4 -5t4 5 M0 5q1 -5 4 -5t4 5"/></>}
             </g>;
         })}
@@ -714,7 +791,7 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
           <button onClick={() => zoomBy(0.8)} title="Zoom out" aria-label="Zoom out">
             −
           </button>
-          <button class="small" data-walkthrough="map-fit" onClick={fit} title="Fit to window" aria-label="Fit to window">
+          <button class="small" data-walkthrough="map-fit" onClick={() => fit(true)} title="Fit to window" aria-label="Fit to window">
             fit
           </button>
         </div>
@@ -725,64 +802,30 @@ export function GraphCanvas({ graph: sourceGraph, visible, hits, held, selection
       </div>
     </div>);
 }
-function ColumnHeader({ label, col, count, x, onMove, }: {
+function ColumnHeader({ name, label, col, count, x, }: {
+    name: string;
     label: string;
     col: number;
     count: number;
     x: number;
-    onMove?: (to: number) => void;
 }) {
     const box = columnHeaderBox(x, label);
-    return (<g class="colhdr" role="group" tabindex={onMove ? 0 : undefined} aria-label={`${label} column, ${col + 1} of ${count}.${onMove ? " Use the arrow keys to move it." : ""}`} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => {
-            if (!onMove)
-                return;
-            const to = e.key === "ArrowLeft" ? col - 1 : e.key === "ArrowRight" ? col + 1 : null;
-            if (to === null)
-                return;
-            e.preventDefault();
-            e.stopPropagation();
-            onMove?.(to);
-        }}>
+    return (<g class="colhdr" data-walkthrough="map-column" data-layer={name} role="group" aria-label={`${label} column, ${col + 1} of ${count}.`}>
       <rect class="colhdrbox" x={box.x} y={box.y} width={box.w} height={box.h} rx={7}/>
       <text x={columnCentreX(x)} y={COLUMN_HEADER_Y} text-anchor="middle" class="colhdrtext" font-size={COLUMN_HEADER_SIZE}>
         {label}
       </text>
-      
-      {onMove && ([-1, 1] as const)
-            .filter((dir) => col + dir >= 0 && col + dir < count)
-            .map((dir) => (<ColumnArrow key={dir} dir={dir} x={columnArrowX(x, label, dir)} label={`Move the ${label} column ${dir < 0 ? "left" : "right"}`} onPress={() => onMove(col + dir)}/>))}
     </g>);
 }
-function ColumnArrow({ dir, x, label, onPress, }: {
-    dir: -1 | 1;
-    x: number;
-    label: string;
-    onPress: () => void;
-}) {
-    const r = COLUMN_ARROW_R;
-    const y = COLUMN_ARROW_Y;
-    const tip = x + dir * r * 0.34;
-    const back = x - dir * r * 0.22;
-    return (<g class="colarrow" role="button" tabindex={-1} aria-label={label} onPointerDown={(e) => {
-            if (e.button !== 0 || !e.isPrimary)
-                return;
-            e.stopPropagation();
-        }} onClick={(e) => {
-            e.stopPropagation();
-            (e.currentTarget as SVGGElement).focus?.({ preventScroll: true });
-            onPress();
-        }}>
-      <circle class="colarrowdisc" cx={x} cy={y} r={r}/>
-      <path class="colarrowmark" d={`M${back},${y - r * 0.42} L${tip},${y} L${back},${y + r * 0.42}`}/>
-    </g>);
-}
-function GroupBands({ graph, bands, familyBands, visible, selection, onSelect, onToggleFold, }: {
+function GroupBands({ onMove, onFocus, graph, bands, familyBands, visible, selection, onSelect, onToggleFold, }: {
     graph: GraphModel;
     bands: Band[];
     familyBands: Band[];
     visible: Set<string>;
     selection: string[];
     onSelect: Props["onSelect"];
+    onMove: (id: string, e: KeyboardEvent) => boolean;
+    onFocus: (id: string) => void;
     onToggleFold?: Props["onToggleFold"];
 }) {
     const tax = graph.index.taxonomies;
@@ -797,20 +840,17 @@ function GroupBands({ graph, bands, familyBands, visible, selection, onSelect, o
             const label = group?.label ?? tax.phase?.values[band.group]?.label ?? band.group;
             const originalGroup = graph.index.groups.find(g => g.id === band.group);
             const heading = group ? (originalGroup?.short ?? label) : `${band.group} · ${label}`;
-            const member = graph.byId.get(band.ids[0]!);
-            const kind = member
-                ? `${graph.index.layers.find((l) => l.name === member.layer)?.label ?? member.layer}s`.toLowerCase()
-                : "nodes";
-            return (<g key={band.group} data-id={band.group} role="button" tabIndex={0} aria-label={`${label}. Open group details`} onKeyDown={e => {
+            return (<g key={band.group} data-id={band.group} role="button" data-nav={`group:${band.group}`} tabindex={-1} onFocus={() => onFocus(`group:${band.group}`)} aria-label={`${label}. Open group details`} onKeyDown={e => {
+                    if (onMove(`group:${band.group}`, e))
+                        return;
                     if (e.key !== "Enter" && e.key !== " ")
                         return;
                     e.preventDefault();
                     e.stopPropagation();
-                    onSelect(isAdditive(e) ? shown : `group:${band.group}`, isAdditive(e));
+                    const additive = e.key === " " || isAdditive(e);
+                    onSelect(additive ? shown : `group:${band.group}`, additive);
                 }} class={`band ${parent ? "family-band" : ""} ${live ? "" : "cold"} ${held ? "sel" : ""}`}>
-            <rect class="bandbox" x={band.x} y={band.y} width={band.width} height={band.height} rx={10} style={parent ? { fill: "color-mix(in srgb, var(--s6) 5%, var(--surface-1))", stroke: "color-mix(in srgb, var(--s6) 22%, var(--axis))" } : undefined}>
-              <title>{`${label} — click for details; Shift-click to select ${shown.length} ${kind}`}</title>
-            </rect>
+            <rect class="bandbox" x={band.x} y={band.y} width={band.width} height={band.height} rx={10} style={parent ? { fill: "color-mix(in srgb, var(--s6) 5%, var(--surface-1))", stroke: "color-mix(in srgb, var(--s6) 22%, var(--axis))" } : undefined}/>
             {wrapText(heading, FOLD_LABEL_CHARS, parent ? 2 : 1).map((line, i) => <text key={i} class="bandhdr" x={band.x + 12} y={band.y + BAND_LABEL_DY + i * LABEL_LINE_H}>{line}</text>)}
             {onToggleFold && <foreignObject x={band.x + band.width - 36} y={band.y + (parent ? 7 : 0)} width={28} height={24}>
               <button type="button" aria-label={`Collapse ${label}`} title={`Collapse ${label}`} style={{ width: "100%", height: "100%", padding: 0, fontSize: "16px", lineHeight: 1, pointerEvents: "auto" }} onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onPointerMove={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); onToggleFold(band.group, true); }}>−</button>

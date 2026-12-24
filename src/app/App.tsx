@@ -2,6 +2,7 @@ import profile from "@threat-map/data/profile.json";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "preact/hooks";
 import { lazyFeature } from "./lazy-feature.js";
 import { CaseMenu } from "./CaseMenu.js";
+import { LinkMenu } from "./LinkMenu.js";
 import { loadSharedMap } from "./shared-map-api.js";
 import type { MapCatalog } from "../shared-map.js";
 import { caseReducer, openCase } from "./case-edit.js";
@@ -12,18 +13,18 @@ import { deriveCaseStudy } from "./case-derive.js";
 import type { AnalysisDocument, ReaderState } from "./reader-state.js";
 import type { GraphIndex, ProseBundle } from "../types.js";
 import rawIndex from "@threat-map/data/reader-index.json";
-import { DEFAULT_FILTERS, buildGraph, bandDetailOf, expandSet, groupKeyOf, hasActiveFilters, heldNodes, type HiddenMode, isDefaultOrder, resolveId, resolveSelection, searchHits, searchNodes, shapeOnlyNodes, statusLabel, structuralNodes, toggleFold, type FilterState, } from "./selectors.js";
+import { DEFAULT_FILTERS, buildGraph, bandDetailOf, expandSet, groupKeyOf, hasActiveFilters, heldNodes, type HiddenMode, resolveId, resolveSelection, searchHits, searchNodes, shapeOnlyNodes, statusLabel, structuralNodes, toggleFold, type FilterState, } from "./selectors.js";
 import { bandsOf, foldGraph, foldedKeys, foldedSelection, foldedSet } from "./fold.js";
 import { conditionFamily } from "./display-groups.js";
-import { traceStories } from "./story.js";
-import { carriesView, parseFilters, parseHash, pushHash, replaceHash, shareUrl, viewKey, viewLabel, type RouteState, type View, } from "./router.js";
+import { tracePaths, type StoryResult } from "./story.js";
+import { carriesView, parseFilters, parseHash, pushHash, replaceHash, viewKey, viewLabel, type RouteState, type View, } from "./router.js";
 import { loadWorkingView, storeWorkingView } from "./session.js";
 import { defaultPreset } from "./saved.js";
 import { useDocHistory, type Doc } from "./history.js";
 import { GraphCanvas, type HoverTarget } from "./Graph.js";
 import { Panel } from "./Panel.js";
 import { DocHistoryButtons } from "./DocHistory.js";
-import { Filters } from "./Filters.js";
+import { Filters, useCloseMenus } from "./Filters.js";
 import { sharedRequest, refreshCitations, type SharedCatalog, type SharedRevision } from "./shared-content.js";
 import { sharedMarkdown } from "./shared-markdown.js";
 import { HoverCard, useProseHover, type HoverContent } from "./HoverCard.js";
@@ -40,12 +41,13 @@ interface TutorialState {
     reader: ReaderState | null;
     filters: boolean;
     panel: boolean;
-    preview: boolean;
     fold: string[];
     anchor: string | null;
     caseUi: CaseUi | null;
     editing: boolean;
     menu: boolean;
+    /** The reader's map, recorded only by the editor tutorial: null if they had no copy yet. */
+    map?: string | null;
 }
 const CaseWorkspace = lazyFeature(async () => ({ default: (await import("./CaseWorkspace.js")).CaseWorkspace }), "case study");
 const CaseActions = lazyFeature(async () => ({ default: (await import("./CaseActions.js")).CaseActions }), "case actions");
@@ -94,9 +96,9 @@ export function App() {
     const [localState, setLocalState] = useState<LocalMapState | null>(null);
     const [localEditing, setLocalEditing] = useState(false);
     const [localError, setLocalError] = useState("");
-    const openLocalStore = async () => {
-        if (localStore)
-            return localStore;
+    const openedStore = useRef<Promise<LocalMapStore> | null>(null);
+    const openLocalStore = () => openedStore.current ??= createLocalStore().catch(error => { openedStore.current = null; throw error; });
+    const createLocalStore = async () => {
         const { openLocalMap } = await import("./local-map-store.js");
         const store = await openLocalMap();
         store.subscribe(setLocalState);
@@ -121,7 +123,10 @@ export function App() {
         }) }), [caseData, shared, displayedMap]);
     const [route, setRoute] = useState<RouteState>(bootRoute);
     const [reader, dispatchCase] = useReducer(caseReducer, null, () => loadCaseDraft());
-    const [walkthroughOpen, setWalkthroughOpen] = useState(false);
+    const [walkthroughTour, setWalkthroughTour] = useState<"map" | "case" | "editor" | null>(null);
+    const walkthroughOpen = walkthroughTour !== null;
+    const headerRef = useRef<HTMLElement>(null);
+    useCloseMenus(headerRef);
     const [inviteWalkthrough, setInviteWalkthrough] = useState(() => !loadWorkingView() && (!window.location.hash || window.location.hash === "#/") && shouldInviteWalkthrough());
     const welcomeDialog = useRef<HTMLDialogElement>(null);
     useEffect(() => {
@@ -135,13 +140,14 @@ export function App() {
     }, [inviteWalkthrough]);
     const walkthroughSnapshot = useRef<TutorialState | null>(null);
     const caseUi = useRef<CaseUi | null>(null);
+    // The nodes on the map before the editor tutorial added any.
+    const practiceBaseline = useRef<Set<string> | null>(null);
     const [caseUiRestore, setCaseUiRestore] = useState<{
         key: number;
         ui: CaseUi | null;
     }>({ key: 0, ui: null });
     const [caseError, setCaseError] = useState("");
     const [caseSaved, setCaseSaved] = useState(true);
-    const [casePreview, setCasePreview] = useState(false);
     const [creatingCase, setCreatingCase] = useState(false);
     const [createError, setCreateError] = useState("");
     const caseId = route.view.kind === "case" ? route.view.id : undefined;
@@ -213,9 +219,8 @@ export function App() {
         else
             pushHash(next); return next; });
     };
-    const leaveCase = () => { setCaseError(""); setCasePreview(false); setRoute(r => { const next: RouteState = { ...r, view: { kind: "tree" } }; pushHash(next); return next; }); };
-    const columnsKey = route.columns.join(",");
-    const graph = useMemo(() => buildGraph(index, columnsKey ? columnsKey.split(",") : []), [columnsKey, index]);
+    const leaveCase = () => { setCaseError(""); setRoute(r => { const next: RouteState = { ...r, view: { kind: "tree" } }; pushHash(next); return next; }); };
+    const graph = useMemo(() => buildGraph(index), [index]);
     const [originalProse, setProse] = useState<ProseBundle | null>(null);
     const prose = useMemo(() => {
         const source = displayedMap?.prose ?? originalProse;
@@ -257,8 +262,9 @@ export function App() {
     const [filterBarOpen, setFilterBarOpen] = useState(() => !window.matchMedia?.(NARROW).matches);
     const [theme, setTheme] = useState<string>(() => document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
     /** Everything a tutorial step can change, so leaving or stepping back can undo it. */
-    const captureTutorial = (): TutorialState => ({
-        route: structuredClone(route), reader, filters: filterBarOpen, panel: panelOpen, preview: casePreview,
+    const captureTutorial = (tour = walkthroughTour): TutorialState => ({
+        ...(tour === "editor" ? { map: localStore?.export() ?? null } : {}),
+        route: structuredClone(route), reader, filters: filterBarOpen, panel: panelOpen,
         fold: foldOverrides, anchor: foldAnchor, caseUi: caseUi.current, editing: localEditing,
         menu: !!document.querySelector<HTMLDetailsElement>("details.case-menu")?.open,
     });
@@ -268,49 +274,60 @@ export function App() {
         replaceHash(state.route);
         setFilterBarOpen(state.filters);
         setPanelOpen(state.panel);
-        setCasePreview(state.preview);
         restoredFold.current = { context: foldContextOf(state.route), fold: state.fold };
         setFoldOverrides(state.fold);
         setFoldAnchor(state.anchor);
         // Remounting the case workspace is the only way to reset its view state.
         setCaseUiRestore(r => ({ key: r.key + 1, ui: state.caseUi }));
         setLocalEditing(state.editing);
+        if (state.map !== undefined)
+            // The store may have opened after this tutorial began, so look it up rather than using the captured one.
+            void openedStore.current?.then(store => store.restore(state.map!))
+                .catch(error => setLocalError(`Your map could not be put back the way it was. ${String(error)}`));
         setTimeout(() => {
             const menu = document.querySelector<HTMLDetailsElement>("details.case-menu");
             if (menu)
                 menu.open = state.menu;
         }, 0);
     };
-    const startWalkthrough = () => {
+    /** What the reader has made so far in the editor tutorial. */
+    const practiceProgress = () => {
+        if (!localEditing)
+            return { node: null, connected: false };
+        const baseline = practiceBaseline.current ??= new Set(index.nodes.map(n => n.id));
+        const node = index.nodes.find(n => !baseline.has(n.id))?.id ?? null;
+        return { node, connected: !!node && index.edges.some(e => e.from === node) };
+    };
+    const startWalkthrough = (tour: "map" | "case" | "editor") => {
         if (walkthroughSnapshot.current)
             return;
-        walkthroughSnapshot.current = captureTutorial();
+        walkthroughSnapshot.current = captureTutorial(tour);
+        practiceBaseline.current = null;
         setInviteWalkthrough(false);
         dismissWalkthroughInvitation();
-        setWalkthroughOpen(true);
+        setWalkthroughTour(tour);
     };
     const exitWalkthrough = () => {
         const snapshot = walkthroughSnapshot.current;
         walkthroughSnapshot.current = null;
-        setWalkthroughOpen(false);
+        setWalkthroughTour(null);
         setCaseError("");
-        setCasePreview(false);
         if (snapshot)
-            restoreTutorial({ ...snapshot, preview: false });
+            restoreTutorial(snapshot);
     };
     const walkthroughMap = (phase: "entry" | "map" = "map") => {
         if (!walkthroughSnapshot.current)
             return;
-        if (phase === "entry" && route.view.kind === "tree")
+        // The case-study menu is on every page, so opening it needs no particular view.
+        if (phase === "entry" && (route.view.kind === "tree" || route.view.kind === "case"))
             return;
         const preset = defaultPreset(index.presets);
         setRoute(r => { const next: RouteState = { ...r, view: { kind: "tree" }, selection: [], columns: [], filters: preset ? parseFilters(preset.query) : DEFAULT_FILTERS }; replaceHash(next); return next; });
         setFilterBarOpen(false);
         setPanelOpen(false);
-        setCasePreview(false);
     };
     useEffect(() => {
-        const start = () => startWalkthrough();
+        const start = () => startWalkthrough(isCase ? "case" : "map");
         window.addEventListener(WALKTHROUGH_REQUEST_EVENT, start);
         return () => window.removeEventListener(WALKTHROUGH_REQUEST_EVENT, start);
     }, [route, reader, filterBarOpen, panelOpen]);
@@ -428,15 +445,7 @@ export function App() {
             return next;
         });
     }, [graph]);
-    const setColumns = useCallback((columns: string[]) => {
-        setFoldAnchor(null);
-        setRoute((r) => {
-            const next = { ...r, columns: isDefaultOrder(index, columns) ? [] : columns };
-            replaceHash(next);
-            return next;
-        });
-    }, []);
-    const select = useCallback((id: string | string[], additive = false) => {
+    const select = useCallback((id: string | string[], additive = false, quiet = false) => {
         setRoute((r) => {
             const ids = (Array.isArray(id) ? id : [id])
                 .map((one) => resolveId(graph, one))
@@ -445,7 +454,10 @@ export function App() {
                 return r;
             let selection: string[];
             if (additive) {
-                const held = new Set(r.selection.filter((one) => !one.startsWith("group:")));
+                // Adding to an open group keeps its members, as Shift-clicking the group would have selected them.
+                const held = new Set(r.selection.flatMap((one) => one.startsWith("group:")
+                    ? (bandDetailOf(graph, one)?.members ?? []).filter((member) => graph.byId.has(member))
+                    : [one]));
                 const allIn = ids.every((one) => held.has(one));
                 for (const one of ids) {
                     if (allIn)
@@ -460,7 +472,9 @@ export function App() {
                 selection = same ? [] : ids;
             }
             const next: RouteState = { ...r, view: { kind: "tree" }, selection };
-            setPanelOpen(selection.length > 0);
+            // On a narrow screen the panel would hide the map, and with it the next box to long-press.
+            if (!quiet || !selection.length || !window.matchMedia?.(NARROW).matches)
+                setPanelOpen(selection.length > 0);
             pushHash(next);
             return next;
         });
@@ -530,19 +544,6 @@ export function App() {
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, [clearSelection, panelOpen, isCase]);
-    const [copied, setCopied] = useState(false);
-    const copyLink = () => {
-        const url = shareUrl(route);
-        const done = () => {
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1600);
-        };
-        const write = navigator.clipboard?.writeText?.(url);
-        if (write)
-            write.then(done, () => window.prompt("Copy this link", url));
-        else
-            window.prompt("Copy this link", url);
-    };
     const toggleTheme = () => {
         const next = theme === "dark" ? "light" : "dark";
         document.documentElement.setAttribute("data-theme", next);
@@ -560,20 +561,28 @@ export function App() {
         hidden,
     }), [bucket, hidden]);
     const kept = useMemo(() => structuralNodes(graph, structural), [graph, structural]);
-    const view = useMemo(() => buildGraph(index, columnsKey ? columnsKey.split(",") : [], (n) => kept.has(n.id)), [columnsKey, kept]);
+    const view = useMemo(() => buildGraph(index, [], (n) => kept.has(n.id)), [index, kept]);
     const visible = useMemo(() => searchNodes(view, route.filters.query), [view, route.filters.query]);
     const hits = useMemo(() => searchHits(view, route.filters.query), [view, route.filters.query]);
     const selection = useMemo(() => resolveSelection(graph, route.selection), [graph, route.selection]);
     const held = useMemo(() => heldNodes(graph, route.filters), [graph, route.filters]);
     const assumed = useMemo(() => shapeOnlyNodes(graph, route.filters), [graph, route.filters]);
-    const story = useMemo(() => route.filters.story
-        ? traceStories(view, selection, route.filters.story, { assumed })
-        : null, [view, selection, route.filters.story, assumed]);
+    const tracing = route.filters.story !== null;
+    const story = useMemo(() => tracing
+        ? tracePaths(view, selection, { assumed })
+        : null, [view, selection, tracing, assumed]);
+    // Paths are shown one at a time; a different trace starts from its first.
+    const [chosenPath, setChosenPath] = useState<{ of: StoryResult; at: number } | null>(null);
+    const pathAt = chosenPath?.of === story ? chosenPath!.at : 0;
+    const path = story?.stories[pathAt];
+    // With nothing selected and no path traced there are no details to show.
+    const panelHasContent = selection.length > 0 || !!story;
+    const panelShown = panelOpen && panelHasContent;
     const hideable = useMemo(() => selection.filter((id) => graph.byId.has(id)), [graph, selection]);
     const openBands = useMemo(() => {
         const automatic = bandsOf(view, [
             ...selection.flatMap((id) => (view.byId.has(id) ? [id] : [])),
-            ...(story ? story.nodes : []),
+            ...(path ? path.nodes : []),
         ]);
         for (const key of foldOverrides) {
             automatic.delete(key);
@@ -581,10 +590,10 @@ export function App() {
                 automatic.delete(child.id);
         }
         return automatic;
-    }, [view, selection, story, graph, foldOverrides]);
+    }, [view, selection, path, graph, foldOverrides]);
     const foldedKey = useMemo(() => [...foldedKeys(view, route.filters.fold, openBands)].sort().join("\n"), [view, route.filters.fold, openBands]);
     const folded = useMemo(() => new Set(foldedKey ? foldedKey.split("\n") : []), [foldedKey]);
-    const canvas = useMemo(() => foldGraph(view, folded, columnsKey ? columnsKey.split(",") : []), [view, folded, columnsKey]);
+    const canvas = useMemo(() => foldGraph(view, folded), [view, folded]);
     const canvasVisible = useMemo(() => foldedSet(canvas.fold, visible), [canvas, visible]);
     const canvasHits = useMemo(() => foldedSet(canvas.fold, hits), [canvas, hits]);
     const canvasHeld = useMemo(() => foldedSet(canvas.fold, held), [canvas, held]);
@@ -600,12 +609,12 @@ export function App() {
         }
         return mapped;
     }, [canvas, selection, canvasVisible]);
-    const canvasStory = useMemo(() => story
+    const canvasStory = useMemo(() => path
         ? {
-            nodes: foldedSet(canvas.fold, story.nodes),
-            edges: foldedSet(canvas.fold, story.edges),
+            nodes: foldedSet(canvas.fold, path.nodes),
+            edges: foldedSet(canvas.fold, path.edges),
         }
-        : null, [canvas, story]);
+        : null, [canvas, path]);
     const hideSelected = useCallback((mode: HiddenMode) => {
         setRoute((r) => {
             const ids = resolveSelection(graph, r.selection).filter((id) => graph.byId.has(id));
@@ -674,7 +683,7 @@ export function App() {
                         hidden: !view.drawn.has(id),
                     }))
                     : undefined,
-                meta: count ? `click for details · Shift-click to select ${count}` : "click for details",
+                meta: count ? `click for details · Shift-click or long-press to select ${count}` : "click for details",
                 metaAlign: "end",
             };
         }
@@ -717,8 +726,8 @@ export function App() {
         try {
             if (!caseData)
                 throw new Error("Case-study map references are still loading. Try again in a moment.");
-            const captureGraph = freshSelection ? buildGraph(index) : buildGraph(index, route.columns, n => kept.has(n.id) || assumed.has(n.id));
-            const doc = deriveCaseStudy(captureGraph, index, freshSelection ?? selection, freshSelection ? "all" : route.filters.story ?? "all");
+            const captureGraph = freshSelection ? buildGraph(index) : buildGraph(index, [], n => kept.has(n.id) || assumed.has(n.id));
+            const doc = deriveCaseStudy(captureGraph, index, freshSelection ?? selection, "all", freshSelection ? undefined : path);
             if (!freshSelection)
                 doc.content.view = { ...route, view: { kind: "tree" } };
             const state = openCase(doc);
@@ -745,7 +754,8 @@ export function App() {
         { kind: "bibliography" } as View,
         ...index.pages.filter(p => p.slug !== "worked-examples" && p.slug !== "tutorial").map((p) => ({ kind: "page", slug: p.slug }) as View),
     ].map((view) => ({ key: viewKey(view), label: viewLabel(view, index.pages), view }));
-    const caseMenu = (<CaseMenu onCreate={() => { setCreatingCase(true); setCreateError(""); }} index={index} reader={reader} onOpen={openDocument} onResume={() => {
+    const caseMenu = (<CaseMenu active={isCase} listDrafts={devtools?.localCases?.drafts} onCreate={() => { if (route.view.kind !== "tree" && !isCase)
+            setView({ kind: "tree" }); setCreatingCase(true); setCreateError(""); }} index={index} reader={reader} onOpen={openDocument} onResume={() => {
             const draft = loadCaseDraft();
             if (!draft) {
                 setCaseError("No recoverable case-study draft is saved in this browser.");
@@ -754,7 +764,7 @@ export function App() {
             dispatchCase({ type: "open", state: draft });
             setRoute(r => { const next: RouteState = { ...r, view: { kind: "case", id: draft.baseline?.identity.revisionId ?? "draft", step: 0 } }; pushHash(next); return next; });
         }}/>);
-    const activeKey = isCase ? "tree" : viewKey(route.view);
+    const activeKey = isCase ? "case" : viewKey(route.view);
     const contextIds = new Set(index.nodes.filter(n => n.layer === "component" || n.layer === "stage").map(n => n.id));
     const contextHidden = route.filters.hidden.some(s => s.mode !== "held" && expandSet(graph, s.ids).some(id => contextIds.has(id)));
     const toggleContext = () => {
@@ -780,25 +790,34 @@ export function App() {
         });
         setPanelOpen(false);
     };
+    // The editing controls are offered only where the reader can edit a copy of the map.
+    const editorTutorial = localCapable && (localEditing || !devtools) && !localState?.recovered;
     const splash = inviteWalkthrough && !walkthroughOpen && (<dialog ref={welcomeDialog} class="welcome-splash" aria-labelledby="welcome-title" onCancel={() => { dismissWalkthroughInvitation(); setInviteWalkthrough(false); }}>
       <section class="welcome-card">
         <h1 id="welcome-title">Welcome to {profile.title}</h1>
-        <p>Explore how an agent's access can lead to harmful actions and outcomes.</p>
-        <p>The tutorial introduces the map's tools for browsing and analyzing loss-of-control scenarios. You can also explore independently, browsing the map or reading case studies.</p>
-        <div class="welcome-actions">
-          <button class="btn" onClick={startWalkthrough}>Start tutorial</button>
-          <button class="btn" onClick={() => { dismissWalkthroughInvitation(); setInviteWalkthrough(false); }}>Explore independently</button>
+        <p>This site shows how an AI agent's access and abilities could lead to harmful actions and outcomes. You can look at that in two ways, and each has its own short tutorial.</p>
+        <div class="welcome-choices">
+          <button class="btn" onClick={() => startWalkthrough("map")}>
+            <strong>Threat map tutorial</strong>
+            <span>The threat map is one diagram of all the pieces: what an agent can reach, what it might do with that, and what could result. Lines show which pieces lead to which. Learn to move around it, search it and trace a path through it.</span>
+          </button>
+          <button class="btn" onClick={() => startWalkthrough("case")}>
+            <strong>Case study tutorial</strong>
+            <span>A case study tells one example from start to finish. It goes a step at a time, highlights the part of the map each step is about, and gives sources you can check. Learn to follow one and share it.</span>
+          </button>
         </div>
-        <p class="welcome-hint">You can open the tutorial at any time using the Tutorial button at the top of the map.</p>
+        <div class="welcome-actions">
+          <button class="btn" onClick={() => { dismissWalkthroughInvitation(); setInviteWalkthrough(false); }}>Explore on my own</button>
+        </div>
+        <p class="welcome-hint">You can start any tutorial later from the Tutorials menu at the top of the page.</p>
       </section>
     </dialog>);
     return (<>
     <div class="shell">
-      <header>
+      <header ref={headerRef}>
         <h1>{profile.title}</h1>
         <span class="spacer"/>
-        {route.view.kind === "tree" && caseMenu}
-        {route.view.kind === "tree" && <button class="btn" onClick={openOverview} title="Show the full range of pathways with context columns hidden">Map overview</button>}
+        {route.view.kind === "tree" && defaultPreset(index.presets) && <button class="btn" onClick={openOverview} title="Show the full range of pathways with context columns hidden">Map overview</button>}
         {localCapable && route.view.kind === "tree" && (localEditing || !devtools) && <button class="btn" data-walkthrough="map-edit" aria-pressed={localEditing ? "true" : "false"} onClick={toggleLocalEditing} title="Edit a copy of the map that is saved only in this browser">{localEditing ? "Stop editing" : "Edit map"}</button>}
         {route.view.kind === "tree" && <button class="btn" data-walkthrough="map-context" aria-pressed={!contextHidden} onClick={toggleContext} title="Show or hide component and stage columns without changing the map's prerequisites">{contextHidden ? "Show context" : "Hide context"}</button>}
         
@@ -809,16 +828,18 @@ export function App() {
                     : "Show the filter bar"}>
             {filterBarOpen ? "Hide filters" : "Show filters"}
           </button>)}
-        <button class="btn" data-walkthrough={isCase ? "case-share" : "map-share"} onClick={() => { if (isCase)
-        setCasePreview(true);
-    else
-        copyLink(); }} title="Copy a view link with the selection, filters and column order. Generated stories are recalculated from the map when opened.">
-          {copied ? "Link copied" : "Copy link"}
-        </button>
-        <button class="btn" onClick={startWalkthrough}>Tutorial</button>
+        {route.view.kind === "tree" && <LinkMenu route={route}/>}
+        <details class="header-menu">
+          <summary class="btn">Tutorials <span aria-hidden="true">▾</span></summary>
+          <div onClick={e => { (e.currentTarget.parentElement as HTMLDetailsElement).open = false; }}>
+            <button class="btn" onClick={() => startWalkthrough("map")}>Threat map tutorial</button>
+            <button class="btn" onClick={() => startWalkthrough("case")}>Case study tutorial</button>
+            {editorTutorial && <button class="btn" onClick={() => startWalkthrough("editor")}>Editor tutorial</button>}
+          </div>
+        </details>
         {(shared.editable || mapCatalog?.editable) && <button class="btn" onClick={() => setChangeLogOpen(open => !open)}>Change log</button>}
         {mapCatalog?.editable && route.view.kind === "tree" && <button class="btn" onClick={() => setMapEditId(selection.find(id => graph.byId.has(id)) ?? index.nodes.find(n => n.layer === "affordance")!.id)}>Edit map</button>}
-        {devtools?.DatasetTools&&route.view.kind==='tree'&&<devtools.DatasetTools onOpen={openDocument}/>}
+        {devtools?.DatasetTools&&route.view.kind==='tree'&&<devtools.DatasetTools/>}
         <button class="btn" data-walkthrough="theme-toggle" onClick={toggleTheme}>
           {theme === "dark" ? "Light mode" : "Dark mode"}
         </button>
@@ -829,9 +850,13 @@ export function App() {
       {route.view.kind === "bibliography" && sharedError && <div class="shared-notice" role="status">{sharedError}<button onClick={() => setSharedError("")}>Dismiss</button></div>}
 
       <div class="tabs" role="tablist">
-        {tabs.map((t) => (<button key={t.key} class="tab" role="tab" aria-selected={activeKey === t.key ? "true" : "false"} onClick={() => setView(t.view)}>
+        {tabs.flatMap((t) => {
+            const tab = <button key={t.key} class="tab" role="tab" aria-selected={activeKey === t.key ? "true" : "false"} onClick={() => setView(t.view)}>
             {t.label}
-          </button>))}
+          </button>;
+            // The case-study menu sits beside the map it is built from.
+            return t.key === "tree" ? [tab, caseMenu] : [tab];
+        })}
       </div>
 
       {creatingCase && (route.view.kind === "tree" || isCase) && <form class="case-create-form" onSubmit={e => {
@@ -851,13 +876,13 @@ export function App() {
       </form>}
 
       
-      <main class={panelOpen && route.view.kind === "tree" ? "paneled" : undefined}>
+      <main class={panelShown && route.view.kind === "tree" ? "paneled" : undefined}>
         {changeLogOpen && <ChangeLog onClose={() => setChangeLogOpen(false)} onRestore={id => { setMapRestoreId(id); setChangeLogOpen(false); }}/>}
         {mapEditId && <section class="doc admin-console"><SharedMapEditor id={mapEditId} onPublished={setMapCatalog} onClose={() => setMapEditId(null)}/></section>}
         {mapRestoreId && <section class="doc admin-console"><MapRestoreReview revisionId={mapRestoreId} onPublished={setMapCatalog} onClose={() => setMapRestoreId(null)}/></section>}
         {caseError && <div class="case-error" role="alert">{caseError}<button onClick={leaveCase}>Return to map</button></div>}
         {isCase && (!reader || caseLoading) && !caseError && <p role="status">Loading case study…</p>}
-        {isCase && reader && !caseLoading && !caseError && <CaseWorkspace key={caseUiRestore.key} ui={caseUiRestore.ui} onUi={ui => { caseUi.current = ui; }} toolbarStart={caseMenu} actions={<CaseActions localCases={devtools?.localCases} embedMap={!!localState?.changed} index={index} prose={prose} reader={reader} dispatch={dispatchCase} showPreview={casePreview} onShare={() => setCasePreview(true)} onPreviewClose={() => setCasePreview(false)} onSaved={doc => setRoute(r => {
+        {isCase && reader && !caseLoading && !caseError && <CaseWorkspace key={caseUiRestore.key} tutorial={!!walkthroughTour} ui={caseUiRestore.ui} onUi={ui => { caseUi.current = ui; }} actions={<CaseActions localCases={devtools?.localCases} embedMap={!!localState?.changed} index={index} prose={prose} reader={reader} dispatch={dispatchCase} onSaved={doc => setRoute(r => {
                     if (r.view.kind !== "case")
                         return r;
                     const next: RouteState = { ...r, view: { kind: "case", id: doc.identity.revisionId, step: r.view.step } };
@@ -872,18 +897,21 @@ export function App() {
             })}/>}
         {route.view.kind === "tree" && (<>
             <div class="panelwrap">
-              {filterBarOpen && (<Filters graph={graph} filters={route.filters} onChange={setFilters} visibleCount={visible.size} shownCount={view.drawn.size} totalCount={graph.drawn.size} hideable={hideable} onHideSelected={hideSelected} onSelectNodes={(ids) => select(ids, false)} columnsMoved={!isDefaultOrder(index, route.columns)} onResetColumns={() => setColumns([])} storyModeMatters={story ? story.modeMatters : null}/>)}
-              <GraphCanvas graph={canvas} visible={canvasVisible} hits={canvasHits} held={canvasHeld} selection={canvasSelection} onSelect={select} onClear={dismiss} onHover={setNodeHover} onArrange={setColumns} partialGates={route.filters.showPartialGates} story={canvasStory} onToggleFold={flipFold} anchor={foldAnchor}>
+              {filterBarOpen && (<Filters graph={graph} filters={route.filters} onChange={setFilters} visibleCount={visible.size} shownCount={view.drawn.size} totalCount={graph.drawn.size} hideable={hideable} onHideSelected={hideSelected} onSelectNodes={(ids) => select(ids, false)}/>)}
+              <GraphCanvas graph={canvas} visible={canvasVisible} hits={canvasHits} matches={hits} held={canvasHeld} selection={canvasSelection} onSelect={select} onClear={dismiss} onHover={setNodeHover} partialGates={route.filters.showPartialGates} story={canvasStory} onToggleFold={flipFold} anchor={foldAnchor}>
                 
-                {!panelOpen && (<div class="panelctl">
+                {view.drawn.size === 0 && (<p class="canvas-empty" role="status">
+                    Nothing is left to show, because everything depends on something that is hidden. Press “Reset all filters” to bring the map back.
+                  </p>)}
+                {!panelShown && (<div class="panelctl">
                     <DocHistoryButtons graph={graph} nav={nav}/>
-                    <button class="showpanel" onClick={() => setPanelOpen(true)} title="Show the detail panel">
+                    {panelHasContent && <button class="showpanel" onClick={() => setPanelOpen(true)} title="Show the detail panel">
                       ‹ Details
-                    </button>
+                    </button>}
                   </div>)}
               </GraphCanvas>
             </div>
-            {panelOpen && (<Panel graph={graph} prose={prose} selection={selection} nav={nav} onCanvas={kept} selectable={visible} onSelectContents={(ids) => select(ids, false)} onSelect={(id) => select(id, false)} onClose={() => setPanelOpen(false)} folded={folded} onToggleFold={flipFold} editable={editable} devtools={devtools} story={story} onSaveCase={() => createCase()}/>)}
+            {panelShown && (<Panel graph={graph} prose={prose} selection={selection} nav={nav} onCanvas={kept} selectable={visible} onSelectContents={(ids) => select(ids, false)} onSelect={(id) => select(id, false)} onClose={() => setPanelOpen(false)} folded={folded} onToggleFold={flipFold} editable={editable} devtools={devtools} story={story} path={pathAt} onPath={at => story && setChosenPath({ of: story, at })} onSaveCase={() => createCase()}/>)}
           </>)}
 
         {route.view.kind === "bibliography" && <BibliographyView prose={prose} catalog={shared} onPublished={published} requestedSource={route.view.source}/>}
@@ -895,7 +923,7 @@ export function App() {
       <HoverCard content={hoverContent} x={hoverX} y={hoverY} via={hoverVia}/>
       
       <TipLayer />
-      {walkthroughOpen && <Walkthrough open onExit={exitWalkthrough} onOpenMap={walkthroughMap} capture={captureTutorial} restore={state => restoreTutorial(state as TutorialState)} mapEditing={localCapable && (localEditing || !devtools)}/>}
+      {walkthroughTour && <Walkthrough open tour={walkthroughTour} onExit={exitWalkthrough} onOpenMap={walkthroughMap} capture={captureTutorial} restore={state => restoreTutorial(state as TutorialState)} alreadyEditing={!!walkthroughSnapshot.current?.editing} practice={practiceProgress} onClearMap={() => { setFilters({ query: "", story: null }); clearSelection(); }} onMakeRoom={filters => { if (window.matchMedia?.(NARROW).matches) { setPanelOpen(false); setFilterBarOpen(filters); } }}/>}
     </div>
     {splash}
     </>);

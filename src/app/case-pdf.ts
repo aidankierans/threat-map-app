@@ -97,7 +97,7 @@ export async function createCasePdf(doc: AnalysisDocument) {
             paragraph(claim.detail, 'Concrete detail');
             paragraph(claim.status, 'Status');
             paragraph(claim.argument, 'Prerequisites');
-            paragraph(claim.assumption, 'Assumption');
+            paragraph(claim.assumption, 'Why this could happen');
             paragraph(claim.judgments, 'Assessments');
         }
     }

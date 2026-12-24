@@ -1,7 +1,7 @@
 graphs:
   event-tree:
     label: Incident map
-    description: A map of the reported Hugging Face incident.
+    description: A map of two reported AI agent incidents.
     layers:
       - component
       - stage

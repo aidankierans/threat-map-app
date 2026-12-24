@@ -382,7 +382,7 @@ export function BodyEditor({ site, ctx }: {
           </div>)}
         <Strip lines={strip}/>
         <div class="edt-hint">
-          {SAVE_CHORD} save · esc cancel · autosaves as you type
+          {SAVE_CHORD} save · esc cancel · {ctx.local ? "autosaves as you type, in this browser only" : "autosaves as you type to the project files, which go on the website at the next build and publish"}
           {aside != null && (<span class="edt-aside">
               {" "}
               · your version was set aside ·{" "}

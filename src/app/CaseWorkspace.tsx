@@ -18,7 +18,6 @@ import { edgeId } from "../edge-id.js";
 import { gateId } from "../gate-id.js";
 import { resolveRequirement } from "./case-codec.js";
 interface Props {
-    toolbarStart?: ComponentChildren;
     actions?: ComponentChildren;
     index: GraphIndex;
     prose: ProseBundle | null;
@@ -28,6 +27,8 @@ interface Props {
     onStep: (n: number) => void;
     onLeave: () => void;
     saved: boolean;
+    /** The tutorial is running. */
+    tutorial?: boolean;
     /** View state to start from, so the tutorial's Back button can return to an earlier step exactly. */
     ui?: CaseUi | null;
     onUi?: (ui: CaseUi | null) => void;
@@ -38,7 +39,7 @@ export interface CaseUi {
     choices: string[];
     timeline: boolean;
 }
-export function CaseWorkspace({ toolbarStart, actions, index: hostIndex, prose: hostProse, reader, dispatch, step: requested, onStep: advance, onLeave, saved, ui, onUi }: Props) {
+export function CaseWorkspace({ actions, index: hostIndex, prose: hostProse, reader, dispatch, step: requested, onStep: advance, onLeave, saved, tutorial = false, ui, onUi }: Props) {
     const doc = useMemo(() => draftDocument(reader), [reader]);
     const index = useMemo(() => doc.embeddedMap ? portableIndex(doc.embeddedMap, doc.map) : hostIndex, [doc.embeddedMap, doc.map, hostIndex]);
     const prose = useMemo(() => doc.embeddedMap ? portableProse(doc.embeddedMap, index) : hostProse, [doc.embeddedMap, index, hostProse]);
@@ -46,7 +47,10 @@ export function CaseWorkspace({ toolbarStart, actions, index: hostIndex, prose: 
     const [editing, setEditing] = useState(false);
     const [limit, setLimit] = useState(true);
     const [actorsVisible, setActorsVisible] = useState(false);
-    const [timelineVisible, setTimelineVisible] = useState(ui?.timeline ?? true);
+    // Phones have room for the map or the timeline, so they start on the map, zoomed in on the
+    // current step. The tutorial points at both controls and needs them in their usual state.
+    const [phone] = useState(() => window.innerWidth <= 700 && !tutorial);
+    const [timelineVisible, setTimelineVisible] = useState(ui?.timeline ?? !phone);
     const [detail, setDetail] = useState<string | null>(ui?.detail ?? null);
     const [detailChoices, setDetailChoices] = useState<string[]>(ui?.choices ?? []);
     const columns = useRef<HTMLDivElement>(null);
@@ -102,7 +106,16 @@ export function CaseWorkspace({ toolbarStart, actions, index: hostIndex, prose: 
         ids: string[];
         sequence: number;
     } | null>(null);
-    const [focusCurrentStep, setFocusCurrentStep] = useState(ui?.focus ?? false);
+    const [focusCurrentStep, setFocusCurrentStep] = useState(ui?.focus ?? phone);
+    // A tutorial started over an open case needs the same two controls as one that opens it.
+    const wasTutorial = useRef(tutorial);
+    useLayoutEffect(() => {
+        if (tutorial && !wasTutorial.current && window.innerWidth <= 700) {
+            setTimelineVisible(true);
+            setFocusCurrentStep(false);
+        }
+        wasTutorial.current = tutorial;
+    }, [tutorial]);
     useLayoutEffect(() => onUi?.({ focus: focusCurrentStep, detail, choices: detailChoices, timeline: timelineVisible }), [focusCurrentStep, detail, detailChoices, timelineVisible]);
     useLayoutEffect(() => () => onUi?.(null), []);
     const step = Math.max(0, Math.min(doc.content.presentation.steps.length - 1, requested));
@@ -242,10 +255,10 @@ export function CaseWorkspace({ toolbarStart, actions, index: hostIndex, prose: 
         }
     };
     return <div class="case-workspace">{doc.embeddedMap && <p role="status">Portable case: using the included map data. Your main map is unchanged.</p>}
-    <div class="case-toolbar">{toolbarStart}<button data-walkthrough="case-leave" onClick={onLeave}>Leave case study</button><button aria-pressed={editing} onClick={() => { setEditing(!editing); setPick(null); }}>{editing ? "Exit editing mode" : "Enter editing mode"}</button>
+    <div class="case-toolbar"><button data-walkthrough="case-leave" onClick={onLeave}>Leave case study</button><button aria-pressed={editing} onClick={() => { setEditing(!editing); setPick(null); }}>{editing ? "Exit editing mode" : "Enter editing mode"}</button>
       <button aria-expanded={timelineVisible} aria-controls="case-timeline" onClick={() => setTimelineVisible(!timelineVisible)}>{timelineVisible ? "Hide timeline" : "Show timeline"}</button>
       {editing && <><button disabled={!reader.undo.length} onClick={() => dispatch({ type: "undo" })}>Undo</button><button disabled={!reader.redo.length} onClick={() => dispatch({ type: "redo" })}>Redo</button></>}
-      <span role="status">{saved ? "Draft saved in this browser" : "Not saved in this browser — use Export file to keep your work"}</span>
+      <span role="status">{saved ? "Draft saved in this browser" : "Not saved in this browser — use “Share this case study” to save a file"}</span>
       {actions}
     </div>
     {editing && actorsVisible && <section id="case-actors" class="case-details" aria-label="Actors">
@@ -276,7 +289,7 @@ export function CaseWorkspace({ toolbarStart, actions, index: hostIndex, prose: 
         <span aria-live="polite" style={{ width: `${10 + 2 * String(lastStep + 1).length}ch` }}>Step {step + 1} of {lastStep + 1}</span>
         <button data-walkthrough="case-focus" aria-pressed={focusCurrentStep} disabled={!focusCurrentStep && !tour.current.size} onClick={focusStep}>Focus current step</button>
       </div>
-      {timelineVisible && <Timeline document={doc} active={step} editing={editing} onStep={onStep} dispatch={dispatch} pick={pick?.step ?? null} onPick={(step, actor) => { setInspect(null); setPick(step ? { step, actor } : null); }} derived={derived}/>}
+      {timelineVisible && <Timeline document={doc} active={step} editing={editing} onStep={onStep} dispatch={dispatch} pick={pick?.step ?? null} onPick={(step, actor) => { setInspect(null); setPick(step ? { step, actor } : null); }} derived={derived} labelFor={id => graph.byId.get(id)?.label ?? id}/>}
       <GraphCanvas graph={canvas} visible={canvas.drawn} hits={new Set()} held={new Set()} selection={inspect ? [canvas.fold?.of.get(inspect) ?? inspect] : []} focusTarget={focusTarget} nodePresentation={nodePresentation} onSelect={picked} onClear={() => { setInspect(null); setFocusTarget(null); }} onHover={setHover} partialGates tour={canvasTour} onToggleFold={toggleGroup}/>
       <CasePanel hidden={!!detail || detailChoices.length > 0} document={doc} graph={graph} prose={prose} active={step} editing={editing} limit={limit} onLimit={setLimit} onStep={onStep} dispatch={dispatch} onSelect={showOnMap} onViewDetails={openDetails}/>
       {detail && <CaseNodeDetails key={detail} id={detail} graph={graph} prose={prose} onCanvas={view.drawn} onBack={closeDetails}/>}

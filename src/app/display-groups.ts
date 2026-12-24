@@ -49,7 +49,7 @@ export function displayGroupOf(index: GraphIndex, id: string): DisplayGroup | un
 }
 export function displayBandOrder(index: GraphIndex): string[] {
     const conditionChildren = new Set(DISPLAY_FAMILIES.filter(f => f.layer === "condition").flatMap(f => [...f.members]));
-    const actOrder = profile.bandOrder;
+    const actOrder = profile.bandOrder as readonly string[];
     return [
         ...(index.taxonomies.phase?.order ?? []),
         ...index.groups.filter(group => !conditionChildren.has(group.id) && !actOrder.includes(group.id)).map(group => group.id),

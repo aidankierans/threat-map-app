@@ -7,6 +7,25 @@ No network backend is assumed. Map browsing, local dev editing, case authoring,
 browser persistence, and file import/export work without one. Remote publishing,
 shared history, and feedback require a hosting adapter.
 
+### Let readers edit a copy of the map
+
+The **Edit map** button is off by default, so a site built from this repository
+without changes doesn't show it. It needs no service or adapter. To turn it on,
+add these lines to `src/app/main.tsx`, before the call to `render`:
+
+```ts
+import { configureHosting, hosting } from "./hosting.js";
+
+configureHosting({
+  ...hosting(),
+  capabilities: { ...hosting().capabilities, localMap: true },
+});
+```
+
+Readers' edits stay in their own browser. The editor tutorial is offered once
+this is on. To see it, use `npm run preview`: the development server has its own
+editor, which writes to your files instead.
+
 If your dataset is confidential, protect every generated asset at the host,
 including JavaScript, JSON, and source data. A login screen in the browser is
 not access control. Do not put secrets into application configuration.
@@ -43,7 +62,8 @@ capabilities (`sharing`, `feedback`, `history`, and optional `localMap`).
 Requests return a standard Response, allowing any HTTP client, transport, or
 local implementation. The default adapter returns read-only local catalogs
 without network calls. `localMap` needs no service: readers edit a copy of the
-map in their own browser, built from `data/map-source.json`.
+map in their own browser, built from `data/map-source.json`. See
+[above](#let-readers-edit-a-copy-of-the-map) for how to turn it on.
 
 Serve the application with a Content-Security-Policy that disallows inline
 script, for example `script-src 'self'` plus the origins of any services you
