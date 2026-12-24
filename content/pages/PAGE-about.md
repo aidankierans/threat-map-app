@@ -9,7 +9,9 @@ cites:
   - metr-huggingface-investigation
 ---
 
-This is a tool for mapping how an AI agent's access and actions could lead to harm. Laying out the evidence for each step helps us make sense of AI incidents that have already happened and anticipate risks in the near future. The threat map view exists to show how different paths connect, so you can see what a form of access could lead to and what an outcome depends on. The case study view exists to take you through one path a step at a time, with the support for each claim and the open questions.
+This is a tool for mapping how an AI agent's access and actions could lead to harm. Laying out the evidence for each step helps us make sense of AI incidents that have already happened and anticipate risks in the near future. The possible threats are wide open, and they become more manageable once you pin down the components and activities you want to start from, and the outcomes you're concerned about.
+
+To browse how an AI agent's access could lead to harm, use the map. Choose where to start and which outcome concerns you, then trace the paths between them. To break down a specific incident, use the Case studies tab. You can write and share your own to show others your reasoning.
 
 Please share it and use it to reduce risk. The code for this website is MIT licensed and on GitHub at [aidankierans/threat-map-app](https://github.com/aidankierans/threat-map-app). You can use it to build maps of other systems and incidents, with your own nodes, prerequisites, sources and case studies.
 

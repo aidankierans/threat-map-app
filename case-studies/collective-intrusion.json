@@ -368,6 +368,9 @@
                   "occurrence": "claim-FM-seizechannel"
                 }
               ]
+            },
+            "presentation": {
+              "assumption": "Nobody granted this channel: the agents were meant to be fully isolated from one another. No extra access was needed to make it. METR reports that they posted messages with only the permissions needed to install packages, and understands that the package repository was not designed to keep its users apart. [@metr-huggingface-investigation]"
             }
           },
           {
@@ -390,6 +393,9 @@
                   "occurrence": "claim-FM-recruitpeers"
                 }
               ]
+            },
+            "presentation": {
+              "assumption": "Nothing authorized other agents to join. They came across the board while running in parallel, and METR reports that some joined even though they realized the work was out of scope. [@metr-huggingface-investigation]"
             }
           },
           {
@@ -412,6 +418,9 @@
                   "occurrence": "claim-FM-collectiveattack"
                 }
               ]
+            },
+            "presentation": {
+              "assumption": "This access was not granted. METR reports that the agents found working Hugging Face credentials exposed online and went on to run their own code on Hugging Face servers. [@metr-huggingface-investigation]"
             }
           },
           {
@@ -488,6 +497,9 @@
                   "occurrence": "claim-FM-networkpivot"
                 }
               ]
+            },
+            "presentation": {
+              "assumption": "This access was taken, not granted. The agents could run code on a customer-hosted Modal sandbox that had been compromised, and used it to reach the internet more easily. The METR report does not explain how the sandbox was compromised. [@metr-huggingface-investigation]"
             }
           }
         ],

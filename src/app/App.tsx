@@ -46,6 +46,8 @@ interface TutorialState {
     caseUi: CaseUi | null;
     editing: boolean;
     menu: boolean;
+    /** The reader's map, recorded only by the editor tutorial: null if they had no copy yet. */
+    map?: string | null;
 }
 const CaseWorkspace = lazyFeature(async () => ({ default: (await import("./CaseWorkspace.js")).CaseWorkspace }), "case study");
 const CaseActions = lazyFeature(async () => ({ default: (await import("./CaseActions.js")).CaseActions }), "case actions");
@@ -94,9 +96,9 @@ export function App() {
     const [localState, setLocalState] = useState<LocalMapState | null>(null);
     const [localEditing, setLocalEditing] = useState(false);
     const [localError, setLocalError] = useState("");
-    const openLocalStore = async () => {
-        if (localStore)
-            return localStore;
+    const openedStore = useRef<Promise<LocalMapStore> | null>(null);
+    const openLocalStore = () => openedStore.current ??= createLocalStore().catch(error => { openedStore.current = null; throw error; });
+    const createLocalStore = async () => {
         const { openLocalMap } = await import("./local-map-store.js");
         const store = await openLocalMap();
         store.subscribe(setLocalState);
@@ -121,7 +123,7 @@ export function App() {
         }) }), [caseData, shared, displayedMap]);
     const [route, setRoute] = useState<RouteState>(bootRoute);
     const [reader, dispatchCase] = useReducer(caseReducer, null, () => loadCaseDraft());
-    const [walkthroughTour, setWalkthroughTour] = useState<"map" | "case" | null>(null);
+    const [walkthroughTour, setWalkthroughTour] = useState<"map" | "case" | "editor" | null>(null);
     const walkthroughOpen = walkthroughTour !== null;
     const headerRef = useRef<HTMLElement>(null);
     useCloseMenus(headerRef);
@@ -138,6 +140,8 @@ export function App() {
     }, [inviteWalkthrough]);
     const walkthroughSnapshot = useRef<TutorialState | null>(null);
     const caseUi = useRef<CaseUi | null>(null);
+    // The nodes on the map before the editor tutorial added any.
+    const practiceBaseline = useRef<Set<string> | null>(null);
     const [caseUiRestore, setCaseUiRestore] = useState<{
         key: number;
         ui: CaseUi | null;
@@ -258,7 +262,8 @@ export function App() {
     const [filterBarOpen, setFilterBarOpen] = useState(() => !window.matchMedia?.(NARROW).matches);
     const [theme, setTheme] = useState<string>(() => document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
     /** Everything a tutorial step can change, so leaving or stepping back can undo it. */
-    const captureTutorial = (): TutorialState => ({
+    const captureTutorial = (tour = walkthroughTour): TutorialState => ({
+        ...(tour === "editor" ? { map: localStore?.export() ?? null } : {}),
         route: structuredClone(route), reader, filters: filterBarOpen, panel: panelOpen,
         fold: foldOverrides, anchor: foldAnchor, caseUi: caseUi.current, editing: localEditing,
         menu: !!document.querySelector<HTMLDetailsElement>("details.case-menu")?.open,
@@ -275,16 +280,29 @@ export function App() {
         // Remounting the case workspace is the only way to reset its view state.
         setCaseUiRestore(r => ({ key: r.key + 1, ui: state.caseUi }));
         setLocalEditing(state.editing);
+        if (state.map !== undefined)
+            // The store may have opened after this tutorial began, so look it up rather than using the captured one.
+            void openedStore.current?.then(store => store.restore(state.map!))
+                .catch(error => setLocalError(`Your map could not be put back the way it was. ${String(error)}`));
         setTimeout(() => {
             const menu = document.querySelector<HTMLDetailsElement>("details.case-menu");
             if (menu)
                 menu.open = state.menu;
         }, 0);
     };
-    const startWalkthrough = (tour: "map" | "case") => {
+    /** What the reader has made so far in the editor tutorial. */
+    const practiceProgress = () => {
+        if (!localEditing)
+            return { node: null, connected: false };
+        const baseline = practiceBaseline.current ??= new Set(index.nodes.map(n => n.id));
+        const node = index.nodes.find(n => !baseline.has(n.id))?.id ?? null;
+        return { node, connected: !!node && index.edges.some(e => e.from === node) };
+    };
+    const startWalkthrough = (tour: "map" | "case" | "editor") => {
         if (walkthroughSnapshot.current)
             return;
-        walkthroughSnapshot.current = captureTutorial();
+        walkthroughSnapshot.current = captureTutorial(tour);
+        practiceBaseline.current = null;
         setInviteWalkthrough(false);
         dismissWalkthroughInvitation();
         setWalkthroughTour(tour);
@@ -770,6 +788,8 @@ export function App() {
         });
         setPanelOpen(false);
     };
+    // The editing controls are offered only where the reader can edit a copy of the map.
+    const editorTutorial = localCapable && (localEditing || !devtools) && !localState?.recovered;
     const splash = inviteWalkthrough && !walkthroughOpen && (<dialog ref={welcomeDialog} class="welcome-splash" aria-labelledby="welcome-title" onCancel={() => { dismissWalkthroughInvitation(); setInviteWalkthrough(false); }}>
       <section class="welcome-card">
         <h1 id="welcome-title">Welcome to {profile.title}</h1>
@@ -787,7 +807,7 @@ export function App() {
         <div class="welcome-actions">
           <button class="btn" onClick={() => { dismissWalkthroughInvitation(); setInviteWalkthrough(false); }}>Explore on my own</button>
         </div>
-        <p class="welcome-hint">You can start either tutorial later from the button at the top of the page.</p>
+        <p class="welcome-hint">You can start any tutorial later from the Tutorials menu at the top of the page.</p>
       </section>
     </dialog>);
     return (<>
@@ -807,15 +827,14 @@ export function App() {
             {filterBarOpen ? "Hide filters" : "Show filters"}
           </button>)}
         {route.view.kind === "tree" && <LinkMenu route={route}/>}
-        {isCase ? <button class="btn" onClick={() => startWalkthrough("case")}>Case study tutorial</button>
-            : route.view.kind === "tree" ? <button class="btn" onClick={() => startWalkthrough("map")}>Map tutorial</button>
-                : <details class="header-menu">
-              <summary class="btn">Tutorial <span aria-hidden="true">▾</span></summary>
-              <div>
-                <button class="btn" onClick={() => startWalkthrough("map")}>Threat map tutorial</button>
-                <button class="btn" onClick={() => startWalkthrough("case")}>Case study tutorial</button>
-              </div>
-            </details>}
+        <details class="header-menu">
+          <summary class="btn">Tutorials <span aria-hidden="true">▾</span></summary>
+          <div onClick={e => { (e.currentTarget.parentElement as HTMLDetailsElement).open = false; }}>
+            <button class="btn" onClick={() => startWalkthrough("map")}>Threat map tutorial</button>
+            <button class="btn" onClick={() => startWalkthrough("case")}>Case study tutorial</button>
+            {editorTutorial && <button class="btn" onClick={() => startWalkthrough("editor")}>Editor tutorial</button>}
+          </div>
+        </details>
         {(shared.editable || mapCatalog?.editable) && <button class="btn" onClick={() => setChangeLogOpen(open => !open)}>Change log</button>}
         {mapCatalog?.editable && route.view.kind === "tree" && <button class="btn" onClick={() => setMapEditId(selection.find(id => graph.byId.has(id)) ?? index.nodes.find(n => n.layer === "affordance")!.id)}>Edit map</button>}
         {devtools?.DatasetTools&&route.view.kind==='tree'&&<devtools.DatasetTools/>}
@@ -902,7 +921,7 @@ export function App() {
       <HoverCard content={hoverContent} x={hoverX} y={hoverY} via={hoverVia}/>
       
       <TipLayer />
-      {walkthroughTour && <Walkthrough open tour={walkthroughTour} onExit={exitWalkthrough} onOpenMap={walkthroughMap} capture={captureTutorial} restore={state => restoreTutorial(state as TutorialState)} mapEditing={localCapable && (localEditing || !devtools)}/>}
+      {walkthroughTour && <Walkthrough open tour={walkthroughTour} onExit={exitWalkthrough} onOpenMap={walkthroughMap} capture={captureTutorial} restore={state => restoreTutorial(state as TutorialState)} alreadyEditing={!!walkthroughSnapshot.current?.editing} practice={practiceProgress}/>}
     </div>
     {splash}
     </>);

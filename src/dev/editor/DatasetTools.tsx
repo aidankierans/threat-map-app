@@ -53,7 +53,9 @@ export function DatasetTools({ ctx }: {
             setMode(null);
         }
         catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
+            const message = e instanceof Error ? e.message : String(e);
+            // Only some types require a prerequisite; the check names the field, which means nothing to a reader.
+            setError(!selected.length && message.startsWith('enabled_by') ? 'Tick at least one prerequisite. A node of this type has to depend on something.' : message);
         }
         finally {
             setBusy(false);

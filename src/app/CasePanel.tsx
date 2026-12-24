@@ -77,6 +77,7 @@ export function CasePanel({ document: doc, graph, prose, active, editing, limit,
         {editing && field("Claim wording", local?.label ?? label(o.node), value => patch({ label: value.trim() && value !== label(o.node) ? value : undefined }))}
         {local?.label !== undefined && <p class="hint">Map label: {label(o.node)}{editing && <> <button onClick={() => patch({ label: undefined })}>Use map wording</button></>}</p>}
         {editing ? <>{field("Concrete detail", local?.subtitle ?? "", subtitle => patch({ subtitle }))}<small>A case-specific name or note, such as Artifactory. Shown inside this node on the case map.</small></> : local?.subtitle && <p class="case-concrete-detail">{inline(local.subtitle)}</p>}
+        {o.argument.kind === "requirement" && (editing || o.argument.ref.partial || (local?.assumption ?? o.argument.ref.note)) && <section class="case-gap"><h4>Why this could happen</h4>{editing ? field("Why this could happen", local?.assumption ?? o.argument.ref.note, assumption => patch({ assumption })) : <p>{inline(local?.assumption ?? o.argument.ref.note)}</p>}{o.argument.ref.partial && <small>The story assumes that whatever else was needed was in place.</small>}</section>}
         <details><summary>Status and your assessment</summary>
         <p>{local?.status !== undefined ? "Case evidence status" : "Map evidence status"}: {graph.index.taxonomies.status.values[local?.status ?? node?.status ?? ""]?.label ?? local?.status ?? node?.status ?? "unresolved reference"}. {(local?.needsCitation ?? node?.needsCitation) ? "Citation needed." : ""}</p>
         {editing && <><label>Evidence status<select value={local?.status ?? node?.status ?? ""} onChange={e => patch({ status: e.currentTarget.value })}>{Object.entries(graph.index.taxonomies.status.values).map(([value, item]) => <option value={value}>{item.label}</option>)}</select></label>
@@ -95,7 +96,6 @@ export function CasePanel({ document: doc, graph, prose, active, editing, limit,
           </>}
         <p class="case-assessment-note">Assessments record your judgment. The app does not calculate their effects on later claims.</p>
         </details>
-        {o.argument.kind === "requirement" && o.argument.ref.partial && <section class="case-gap"><h4>Assumptions this story makes</h4><small>{local?.assumption === undefined ? "Default explanation from the map" : "Edited for this case study"}</small>{editing ? field("Assumption", local?.assumption ?? o.argument.ref.note, assumption => patch({ assumption })) : <p>{inline(local?.assumption ?? o.argument.ref.note)}</p>}</section>}
 
       </section>;
         })}

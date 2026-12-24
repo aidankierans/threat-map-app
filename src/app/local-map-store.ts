@@ -115,6 +115,12 @@ export class LocalMapStore {
     export(): string {
         return exportManifest(this.manifest);
     }
+    /** Puts the copy back to an earlier export, or to the original map. Unlike reset, keeps drafts. */
+    async restore(saved: string | null): Promise<void> {
+        const target = saved ?? exportManifest(manifestFromSeed(this.seed));
+        if (this.export() !== target)
+            await this.replace(target);
+    }
     private docs() {
         return mergeManifest(this.seed, this.manifest).docs;
     }

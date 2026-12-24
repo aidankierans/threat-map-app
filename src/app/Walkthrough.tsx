@@ -7,14 +7,20 @@ export { shouldInviteWalkthrough, dismissWalkthroughInvitation, requestWalkthrou
 export interface WalkthroughProps {
     open: boolean;
     /** Each part of the site has its own tutorial. */
-    tour: "map" | "case";
+    tour: "map" | "case" | "editor";
     onExit: (completed: boolean) => void;
     onOpenMap: (phase: "entry" | "map") => void | Promise<void>;
     /** Records the app's state when a step begins; Back and Restart step restore it, undoing that step's actions. */
     capture?: () => unknown;
     restore?: (state: unknown) => void;
-    /** Adds the steps for editing a local copy of the map. */
-    mapEditing?: boolean;
+    /** The reader was already editing their copy of the map when the editor tutorial started. */
+    alreadyEditing?: boolean;
+    /** The practice node the reader has added during the editor tutorial, and whether it is connected yet. */
+    practice?: () => Practice;
+}
+export interface Practice {
+    node: string | null;
+    connected: boolean;
 }
 interface Step {
     chapter: "entry" | "case" | "map";
@@ -26,9 +32,9 @@ interface Step {
     required?: boolean;
     stay?: boolean;
     /** The elements this step points at, when they are not the `[data-walkthrough=target]` controls. */
-    selector?: string;
+    selector?: string | ((practice: Practice) => string);
     /** For a required step: whether the page now shows what the action was meant to achieve. */
-    done?: () => boolean;
+    done?: (practice: Practice) => boolean;
     /** Steps through the matching elements from left to right, one page each. */
     paged?: boolean;
 }
@@ -49,7 +55,7 @@ const BASE_STEPS: Step[] = [
     { chapter: "case", target: "case-next", title: "Move through the steps", body: "Next step advances through this example. The canvas highlights the selected step's nodes and connections, and the detail panel explains its claims.", action: "Select Next step to see the next part of this example." },
     { chapter: "case", target: "case-focus", title: "Find the current step on the map", body: "Focus current step keeps the selected step's nodes in view as you move between steps. Select it again to turn off automatic focusing.", action: "Select Focus current step.", required: true },
     { chapter: "case", target: "case-node", title: "Inspect a node on the canvas", body: "Select the highlighted node directly on the canvas to read its description, assumptions and sources. Its details open within this case study.", action: "Select the highlighted node.", required: true },
-    { chapter: "case", target: "case-back", title: "Read the details, then return", body: "The details panel describes this node and lists its sources. When you have finished reading, select “Back to case study”.", required: true },
+    { chapter: "case", target: "case-back", title: "Read the details, then return", body: "The details panel describes this node and lists its sources.", action: "When you have finished reading, select “Back to case study”.", required: true },
     { chapter: "case", target: "case-share", title: "Share this case study", body: "“Share this case study” lists the ways to send this case to someone else, and says what each one includes. You don’t need to choose one now." },
     { chapter: "map", target: "map-canvas", title: "Move around the map", body: "Each box on the map is a node or a group of related nodes, and the lines show what leads to what. Drag the background to move around, and scroll or pinch to zoom in and out.", action: "Try dragging the map or zooming in." },
     { chapter: "map", target: "map-fit", title: "Make the map fit your screen", body: "Fit adjusts the zoom and position to bring the whole visible map into view. Use it whenever you lose your place.", action: "Select Fit." },
@@ -64,17 +70,21 @@ const BASE_STEPS: Step[] = [
     { chapter: "map", target: "map-share", title: "Link to your view", body: "“Link to this view” gives a link that reopens the map the way you have it now, and explains what the link holds. Nothing is saved on the site." },
 ];
 const EDITOR_STEPS: Step[] = [
-    { chapter: "map", target: "map-edit", title: "Edit your own copy of the map", body: "Editing lets you adapt the map to your own setting: add a risk it is missing, reword a description, or change what a node depends on. Your changes are saved only in this browser and are not sent to the site, so you can experiment freely.", action: "Select Edit map.", required: true },
-    { chapter: "map", target: "map-add-node", title: "Add nodes and groups", body: "Add node opens a short form. Its type decides which column it goes in: for example, an affordance for a form of access, or a failure mode for a harmful action. Give it a short label and a description of what it means in your setting. Add group creates a group of related nodes. To change an existing node, open its details and use the editor there. Each change is checked against the whole map, and a change that would break it is explained instead of saved.", action: "Open Add node to look at the form if you like, then close it." },
-    { chapter: "map", target: "map-export", title: "Keep or share your edits", body: "Export map file saves your copy as a file you can keep, or send to someone who can load it with Import map file. Reset to original map discards your edits. A case study shared from an edited map includes the nodes it uses. Exiting this tutorial turns editing off without changing the map." },
+    { chapter: "map", target: "map-edit", title: "Edit your own copy of the map", body: "Editing lets you adapt the map to your own setting: add a risk it is missing, reword a description, or change what a node depends on. Your changes are saved only in this browser and are not sent to the site. In this tutorial you will add a practice node and connect it. Anything you change while the tutorial is open is undone when you finish or exit.", action: "Select Edit map.", required: true, done: () => document.querySelector('[data-walkthrough="map-edit"]')?.getAttribute("aria-pressed") === "true" },
+    { chapter: "map", target: "map-add-node", title: "Add a node", body: "A node’s type decides which column it goes in. Add an affordance, which is something an agent can access or do, such as “Read access to a shared drive”. It also needs at least one prerequisite: what has to be there for the agent to have that access, such as a stage or a component. Each change is checked against the whole map, and a change that would break it is explained instead of saved.", action: "Select Add node, set Type to Affordance, give it a label, tick a prerequisite, then select Create node.", required: true, done: practice => !!practice.node },
+    { chapter: "map", target: "map-connect", selector: practice => document.querySelector(".edt-reltools") ? ".edt-reltools" : `#graph-canvas [data-id="${practice.node}"]`, title: "Connect your node", body: "A connection says that one thing is a prerequisite of another. Select your new node on the map to open its details. Under “add relation”, choose “enables → failure mode”, pick a harmful action your affordance could make possible, and select add. If you pick an action that already has a route, yours becomes an alternative to it.", action: "Connect your node to a failure mode.", required: true, stay: true, done: practice => practice.connected },
+    { chapter: "map", target: "map-export", title: "Keep or share your edits", body: "Export map file saves your copy as a file you can keep, or send to someone who can load it with Import map file. Reset to original map discards your edits. A case study shared from an edited map includes the nodes it uses. Finishing or exiting this tutorial removes the practice node and puts your map back the way it was." },
 ];
+/** Shown instead of the first editor step to someone who is already editing. */
+const ALREADY_EDITING: Partial<Step> = { action: undefined, required: false, done: undefined };
 interface Box {
     left: number;
     top: number;
     width: number;
     height: number;
 }
-const selectorOf = (step: Step) => step.selector ?? `[data-walkthrough="${step.target}"]`;
+const NO_PRACTICE: Practice = { node: null, connected: false };
+const selectorOf = (step: Step, practice: Practice) => (typeof step.selector === "function" ? step.selector(practice) : step.selector) ?? `[data-walkthrough="${step.target}"]`;
 const onScreen = (el: Element) => { const rect = el.getBoundingClientRect(); return rect.right > 0 && rect.bottom > 0 && rect.left < window.innerWidth && rect.top < window.innerHeight; };
 /** What sits over the middle of an element, other than this walkthrough. */
 function covering(el: Element): Element | null {
@@ -125,14 +135,14 @@ function revealTip(el: Element): { x: number; y: number } | null {
     const sideways = Math.abs(edge.x - middle.x) > Math.abs(edge.y - middle.y);
     return uncoverPoint(edge, coverOf(over, el).getBoundingClientRect(), viewport, sideways ? "x" : "y");
 }
-function anchorsFor(step: Step): Element[] {
-    return [...document.querySelectorAll(selectorOf(step))].filter(el => {
+function anchorsFor(step: Step, practice: Practice): Element[] {
+    return [...document.querySelectorAll(selectorOf(step, practice))].filter(el => {
         const box = el.getBoundingClientRect();
         return box.width > 0 && box.height > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[hidden]");
     });
 }
-function anchorFor(step: Step, page = 0): Element | null {
-    const candidates = anchorsFor(step);
+function anchorFor(step: Step, practice: Practice, page = 0): Element | null {
+    const candidates = anchorsFor(step, practice);
     if (step.paged)
         return candidates.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[Math.min(page, candidates.length - 1)] ?? null;
     const visible = candidates.filter(onScreen);
@@ -149,8 +159,13 @@ const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(n
 export function Walkthrough(props: WalkthroughProps) {
     return props.open ? <ActiveWalkthrough {...props}/> : null;
 }
-function ActiveWalkthrough({ tour, onExit, onOpenMap, capture, restore, mapEditing = false }: WalkthroughProps) {
-    const [steps] = useState(() => [...BASE_STEPS, ...(mapEditing ? EDITOR_STEPS : [])].filter(item => (item.chapter === "map") === (tour === "map")));
+function ActiveWalkthrough({ tour, onExit, onOpenMap, capture, restore, alreadyEditing = false, practice }: WalkthroughProps) {
+    const [steps] = useState(() => tour === "editor"
+        ? EDITOR_STEPS.map((item, i) => i === 0 && alreadyEditing ? { ...item, ...ALREADY_EDITING } : item)
+        : BASE_STEPS.filter(item => (item.chapter === "map") === (tour === "map")));
+    const progress = useRef(practice);
+    progress.current = practice;
+    const made = () => progress.current?.() ?? NO_PRACTICE;
     const [started, setStarted] = useState(false);
     const [index, setIndex] = useState(0);
     const [page, setPage] = useState(0);
@@ -259,9 +274,9 @@ function ActiveWalkthrough({ tour, onExit, onOpenMap, capture, restore, mapEditi
         }
         let highlighted: Element | null = null;
         let pendingAction = false;
-        const doneAtArrival = !!step.done?.();
+        const doneAtArrival = !!step.done?.(made());
         const measure = () => {
-            const target = anchorFor(step, page);
+            const target = anchorFor(step, made(), page);
             if (highlighted !== target) {
                 highlighted?.classList.remove("walkthrough-target");
                 target?.classList.add("walkthrough-target");
@@ -274,7 +289,7 @@ function ActiveWalkthrough({ tour, onExit, onOpenMap, capture, restore, mapEditi
                 snapshots.current[index] = callbacks.current.capture?.();
             }
             if (step.paged) {
-                const count = anchorsFor(step).length;
+                const count = anchorsFor(step, made()).length;
                 const layer = target?.getAttribute("data-layer") ?? "";
                 const label = target?.textContent?.trim() ?? "";
                 setPages(old => old?.count === count && old.layer === layer && old.label === label ? old : { count, layer, label });
@@ -293,15 +308,15 @@ function ActiveWalkthrough({ tour, onExit, onOpenMap, capture, restore, mapEditi
                 setCardHeight(height);
             // A step with a `done` check is complete when the page shows its result, however the reader got there,
             // but not merely because the page already showed it on arrival.
-            const complete = step.done ? step.done() && (!doneAtArrival || pendingAction) : pendingAction;
+            const complete = step.done ? step.done(made()) && (!doneAtArrival || pendingAction) : pendingAction;
             setComplete(complete);
-            if (complete && step.required && !step.stay && steps[index + 1] && anchorFor(steps[index + 1]))
+            if (complete && step.required && !step.stay && steps[index + 1] && anchorFor(steps[index + 1]!, made()))
                 setIndex(n => n === index ? n + 1 : n);
         };
         const action = (event: Event) => {
             if (event instanceof KeyboardEvent && event.key !== "Enter" && event.key !== " ")
                 return;
-            const selector = selectorOf(step);
+            const selector = selectorOf(step, made());
             const origin = event.type === "pointerup" || event.type === "click" ? pointerOrigin.current : null;
             if (within(event.target as Node, selector) || within(origin, selector)) {
                 setActed(true);
@@ -345,7 +360,10 @@ function ActiveWalkthrough({ tour, onExit, onOpenMap, capture, restore, mapEditi
     const chapterSteps = steps.filter(item => item.chapter === step.chapter);
     const chapterIndex = chapterSteps.indexOf(step) + 1;
     const ring = box && { x: box.left - 5, y: box.top - 5, width: box.width + 10, height: box.height + 10 };
-    return <div class="walkthrough-layer" data-testid="walkthrough">
+    // Steps that ask something of the reader look different from steps that only explain.
+    const turn = !started ? null : step.required ? "Your turn" : step.action ? "Try it" : null;
+    const finished = step.done ? complete : acted;
+    return <div class={`walkthrough-layer${turn && !finished ? " acting" : ""}`} data-testid="walkthrough">
     <svg class="walkthrough-guide" width={viewport.width} height={viewport.height} aria-hidden="true">
       <defs><marker id="walkthrough-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
       {dim && !blocked && <path class="walkthrough-shade" fill-rule="evenodd" d={`M0 0H${viewport.width}V${viewport.height}H0Z${box ? ` M${Math.max(0, box.left - 6)} ${Math.max(0, box.top - 6)}H${Math.min(viewport.width, box.left + box.width + 6)}V${Math.min(viewport.height, box.top + box.height + 6)}H${Math.max(0, box.left - 6)}Z` : ""}`}/>}
@@ -366,11 +384,11 @@ function ActiveWalkthrough({ tour, onExit, onOpenMap, capture, restore, mapEditi
         }} onPointerMove={event => { const drag = dragging.current; if (drag?.id === event.pointerId)
             setMoved({ left: event.clientX - drag.dx, top: event.clientY - drag.dy }); }} onPointerUp={() => { dragging.current = null; }} onPointerCancel={() => { dragging.current = null; }}>
       <div class="walkthrough-heading">
-        <span><span class="walkthrough-grip" aria-hidden="true" title="Drag to move this guide">⠿</span> {started ? `${step.chapter === "entry" ? "Getting started" : step.chapter === "case" ? "Case study" : "Map"} · ${chapterIndex} of ${chapterSteps.length}` : "Welcome"}</span>
+        <span><span class="walkthrough-grip" aria-hidden="true" title="Drag to move this guide">⠿</span> {started ? `${tour === "editor" ? "Editor" : step.chapter === "entry" ? "Getting started" : step.chapter === "case" ? "Case study" : "Map"} · ${chapterIndex} of ${chapterSteps.length}` : "Welcome"}</span>
         <button class="walkthrough-exit" onClick={() => document.querySelector<HTMLButtonElement>('[data-walkthrough="theme-toggle"]')?.click()} aria-label="Change color theme">Light / dark</button><button class="walkthrough-exit" onClick={() => exit(false)} aria-label="Exit walkthrough">Exit</button>
       </div>
       <h2 id="walkthrough-title">{started ? step.title : "About this tutorial"}</h2>
-      <p>{started ? step.body : `This tutorial shows how to ${tour === "map" ? "interact with the threat map" : "follow and share a case study"}. Some steps will require you to interact with the page before you continue.`}</p>
+      <p>{started ? step.body : `This tutorial shows how to ${tour === "map" ? "interact with the threat map" : tour === "editor" ? "edit your own copy of the map" : "follow and share a case study"}. Some steps will require you to interact with the page before you continue.`}</p>
       {started && step.paged && pages && pages.count > 0 && <div class="walkthrough-pager">
         <p><strong>{pages.label}</strong> · column {Math.min(page, pages.count - 1) + 1} of {pages.count}{COLUMN_TEXT[pages.layer] ? <><br/>{COLUMN_TEXT[pages.layer]}</> : null}</p>
         <div class="walkthrough-pager-buttons">
@@ -380,7 +398,7 @@ function ActiveWalkthrough({ tour, onExit, onOpenMap, capture, restore, mapEditi
       </div>}
       {started && <div class="walkthrough-status" aria-live="polite">
         {loading ? <p>Preparing the map…</p> : error ? <p>{error} <button onClick={() => setRetry(n => n + 1)}>Retry</button></p> : <>
-          {step.action && <p>{(step.done ? complete : acted) ? "Done. Continue when you are ready." : step.action}</p>}
+          {turn && <p>{finished ? "Done. Continue when you are ready." : <><strong class="walkthrough-turn">{turn}</strong> {step.action}</>}</p>}
           {!box && <p>The highlighted control is not on screen. It may still be loading, or the page may have changed. Restart step puts the page back the way this step expects.</p>}
           {box && blocked && <p>Something is covering the highlighted control. Scroll or move the page elements to make it visible again, or select “Restart step”.</p>}
           {box && !blocked && covered && <p>The highlighted control is behind this guide. Drag the guide to move it.</p>}

@@ -37,3 +37,8 @@
   .walkthrough-options { margin: 8px 0; }
   .walkthrough-card button { min-height: 44px; }
 }
+/* Steps that ask something of the reader: teal instead of yellow, with a label saying so. */
+.walkthrough-layer.acting .walkthrough-ring, .walkthrough-layer.acting .walkthrough-arrow { stroke: #4fe0c8; }
+.walkthrough-layer.acting #walkthrough-arrow path { fill: #4fe0c8; }
+.walkthrough-layer.acting .walkthrough-card { border-color: #4fe0c8; }
+.walkthrough-turn { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; background: #4fe0c8; color: #0b2a27; font-size: 12px; font-weight: 700; }
